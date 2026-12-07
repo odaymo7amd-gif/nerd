@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { cpSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { writeFile, unlink } from 'node:fs/promises';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
@@ -1659,8 +1659,13 @@ developerRouter.patch('/maintenance', (req, res, next) => {
 });
 
 // ---------- صحة النظام ----------
+// النسخ الاحتياطية تعيش مع البيانات على القرص الدائم، لا داخل ملفات التطبيق.
+const backupRoot = process.env.BACKUP_DIR
+  ? resolve(process.env.BACKUP_DIR)
+  : join(dirname(dbPath), 'backups');
+
 function backupOverview() {
-  const directory = join(process.cwd(), 'backups');
+  const directory = backupRoot;
   if (!existsSync(directory)) {
     return {
       available: false,
@@ -1700,7 +1705,7 @@ function createBackup(): { name: string; createdAt: string; sizeBytes: number } 
   }
   if (!existsSync(dbPath)) throw new HttpError(400, 'ملف قاعدة البيانات غير موجود على الخادم.');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const targetDir = join(process.cwd(), 'backups', stamp);
+  const targetDir = join(backupRoot, stamp);
   mkdirSync(targetDir, { recursive: true });
   const targetDb = join(targetDir, 'nerd.db');
   const database = new DatabaseSync(dbPath, { readOnly: true });
@@ -1736,9 +1741,10 @@ developerRouter.get('/health', (_req, res) => {
     'SELECT id, source, code, message, path, created_at FROM system_errors ORDER BY id DESC LIMIT 10',
   );
   const memory = process.memoryUsage();
-  const dbStat = existsSync(join(process.cwd(), 'data', 'nerd.db'))
-    ? statSync(join(process.cwd(), 'data', 'nerd.db'))
-    : null;
+  // حجم القاعدة يشمل ملف WAL، وإلا ظهر الحجم 4KB أثناء العمل بوضع WAL.
+  const dbSizeBytes = [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]
+    .filter((file) => existsSync(file))
+    .reduce((total, file) => total + statSync(file).size, 0);
   res.json({
     server: {
       status: 'ok',
@@ -1752,7 +1758,7 @@ developerRouter.get('/health', (_req, res) => {
     database: {
       status: dbOk ? 'ok' : 'failed',
       latencyMs: dbLatencyMs,
-      sizeBytes: dbStat?.size ?? 0,
+      sizeBytes: dbSizeBytes,
       users: count('SELECT COUNT(*) AS n FROM users'),
       records:
         count('SELECT COUNT(*) AS n FROM study_contents') +

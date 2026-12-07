@@ -1,6 +1,6 @@
 // نسخة احتياطية متسقة من قاعدة SQLite والملفات المرفوعة.
 // الاستخدام: npm run backup
-// تُحفظ النسخ في backups/YYYY-MM-DDTHH-mm-ss/ ويمكن نسخها خارج الخادم.
+// تُحفظ النسخ في DATA_DIR/backups/YYYY-MM-DDTHH-mm-ss/ (أو BACKUP_DIR) ويمكن نسخها خارج الخادم.
 
 import { DatabaseSync } from 'node:sqlite';
 import { cpSync, existsSync, mkdirSync } from 'node:fs';
@@ -17,7 +17,9 @@ if (!existsSync(databasePath)) {
 }
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-const targetDir = resolve('backups', stamp);
+// على الخادم نضع النسخ مع البيانات على القرص الدائم (DATA_DIR) بدل ملفات التطبيق.
+const backupBase = process.env.BACKUP_DIR ?? join(dataDir, 'backups');
+const targetDir = resolve(backupBase, stamp);
 mkdirSync(targetDir, { recursive: true });
 
 const targetDb = join(targetDir, 'nerd.db');

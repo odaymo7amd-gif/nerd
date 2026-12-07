@@ -17,7 +17,7 @@ import { searchRouter } from './routes/search.ts';
 import { challengeRouter } from './routes/challenge.ts';
 import { adminRouter } from './routes/admin.ts';
 import { errorHandler, notFound } from './http.ts';
-import { dbPath, get, run } from './db.ts';
+import { dbPath, get } from './db.ts';
 import { resumePendingBooks } from './book-processing.ts';
 import { resumePendingContents } from './content-processing.ts';
 import { shutdownOcr } from './ocr.ts';
@@ -106,14 +106,20 @@ app.use(errorHandler);
 export { app };
 const isServerless = Boolean(process.env.VERCEL);
 
-// حساب المطوّر الرئيسي مرتبط بمعرّف رقمي ثابت من الخادم، لا بالبريد أو الاسم.
+// حساب المدير الرئيسي مرتبط بمعرّف رقمي ثابت من الخادم، لا بالبريد أو الاسم.
+// لا نرقّي أي حساب تلقائياً عند الإقلاع: الترقية يجب أن تكون بأمر إداري صريح،
+// وإلا لأصبح أول حساب يُسجَّل على قاعدة جديدة مديراً بعد أول إعادة تشغيل.
 const developerId = developerUserId();
 const developer = get<{ id: number; role: string }>('SELECT id, role FROM users WHERE id = ?', developerId);
 if (!developer) {
-  console.warn(`[nerd] تحذير: حساب المطوّر ذو المعرّف ${developerId} غير موجود. لوحة المطوّر ستكون مغلقة.`);
+  console.warn(
+    `[nerd] تحذير: حساب المدير ذو المعرّف ${developerId} غير موجود. لوحة الإدارة مغلقة. ` +
+      'أنشئه بأمر: npm run admin:create -- <email> <password> [username]',
+  );
 } else if (developer.role !== 'admin') {
-  run("UPDATE users SET role = 'admin' WHERE id = ?", developerId);
-  console.log(`[nerd] تم ربط حساب المطوّر بالمعرّف ${developerId}.`);
+  console.warn(
+    `[nerd] تحذير: الحساب ${developerId} ليس مديراً. ارفعه صراحةً بأمر admin:create بدل الترقية التلقائية.`,
+  );
 }
 
 if (!isServerless) {
