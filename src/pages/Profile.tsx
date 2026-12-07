@@ -76,10 +76,12 @@ export default function ProfilePage() {
           </div>
           <div className="min-w-0">
             <h2 className="text-xl font-bold">{data.user.username}</h2>
-            <p className="muted flex items-center gap-1.5 text-sm" dir="ltr">
-              <Mail size={14} />
-              {data.user.email}
-            </p>
+            {data.user.email && (
+              <p className="muted flex items-center gap-1.5 text-sm" dir="ltr">
+                <Mail size={14} />
+                {data.user.email}
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap gap-2">
               <span className="badge">
                 <ShieldCheck size={12} />
@@ -114,7 +116,7 @@ export default function ProfilePage() {
       {data.user.isDeveloper && (
         <section className="card overflow-hidden p-0">
           <Link
-            to="/developer"
+            to="/admin"
             className="flex items-center gap-3 bg-[color-mix(in_srgb,var(--purple-soft)_62%,var(--surface))] px-4 py-3.5 transition hover:bg-[var(--surface-hover)]"
           >
             <span className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-[var(--line)] bg-[var(--surface)] text-[var(--accent)] shadow-[2px_2px_0_var(--shadow-color)]">
@@ -123,7 +125,7 @@ export default function ProfilePage() {
             <span className="min-w-0 flex-1">
               <strong className="block text-sm">لوحة المطوّر</strong>
               <small className="muted block text-[11px] leading-5">
-                إدارة المستخدمين والأدوات والذكاء الاصطناعي والإشعارات
+                الإحصائيات والمستخدمون والمواد وسجل النشاطات
               </small>
             </span>
             <ArrowLeft size={17} className="shrink-0 text-[var(--accent)]" />

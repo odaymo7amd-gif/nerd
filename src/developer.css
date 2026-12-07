@@ -755,3 +755,9 @@
   .dev-kpi,
   .dev-icon-btn { transition: none; }
 }
+
+/* فلاتر سجل النشاطات: نوع العملية ومعرّف المستخدم */
+.dev-search .dev-filter-input { flex: 0 1 8.5rem; border-inline-start: 1px solid var(--dev-line); padding-inline: 0.5rem; }
+@media (max-width: 640px) {
+  .dev-search .dev-filter-input { flex: 1 1 7rem; border-inline-start: 0; padding-inline: 0; }
+}

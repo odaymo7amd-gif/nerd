@@ -15,6 +15,7 @@ import { bankRouter } from './routes/bank.ts';
 import { scheduleRouter } from './routes/schedule.ts';
 import { searchRouter } from './routes/search.ts';
 import { challengeRouter } from './routes/challenge.ts';
+import { adminRouter } from './routes/admin.ts';
 import { errorHandler, notFound } from './http.ts';
 import { dbPath, get, run } from './db.ts';
 import { resumePendingBooks } from './book-processing.ts';
@@ -69,6 +70,7 @@ app.use(
   scheduleRouter,
   searchRouter,
   challengeRouter,
+  adminRouter,
 );
 app.use('/api', notFound);
 

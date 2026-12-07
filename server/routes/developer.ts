@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { cpSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { writeFile, unlink } from 'node:fs/promises';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
-import { all, get, run } from '../db.ts';
+import { all, dbPath, get, isRemoteDatabase, run } from '../db.ts';
 import {
   createNotification,
   requireDeveloper,
@@ -283,6 +285,10 @@ developerRouter.get('/overview', (req, res) => {
   const metrics = {
     users: count('SELECT COUNT(*) AS n FROM users'),
     activeToday: count("SELECT COUNT(*) AS n FROM users WHERE last_active_at >= datetime('now', 'start of day')"),
+    active7d: count("SELECT COUNT(*) AS n FROM users WHERE last_active_at >= datetime('now', '-7 days')"),
+    returningUsers: count(
+      "SELECT COUNT(*) AS n FROM users WHERE created_at < datetime('now', '-7 days') AND last_active_at >= datetime('now', '-7 days')",
+    ),
     newUsers: count('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', bounds.from),
     disabledUsers: count('SELECT COUNT(*) AS n FROM users WHERE is_active = 0'),
     aiToday: count("SELECT COUNT(*) AS n FROM ai_usage_logs WHERE created_at >= datetime('now', 'start of day')"),
@@ -291,6 +297,23 @@ developerRouter.get('/overview', (req, res) => {
     aiFailed: count("SELECT COUNT(*) AS n FROM ai_usage_logs WHERE status = 'failed' AND created_at >= ?", bounds.from),
     activeTools: count('SELECT COUNT(*) AS n FROM feature_flags WHERE is_enabled = 1'),
     feedbackOpen: count("SELECT COUNT(*) AS n FROM feedback_reports WHERE status IN ('new', 'reviewing', 'in_progress')"),
+  };
+  const usage = {
+    today: {
+      activeUsers: count("SELECT COUNT(DISTINCT user_id) AS n FROM activity_log WHERE created_at >= datetime('now', 'start of day')"),
+      aiRequests: count("SELECT COUNT(*) AS n FROM ai_usage_logs WHERE created_at >= datetime('now', 'start of day')"),
+      newUsers: count("SELECT COUNT(*) AS n FROM users WHERE created_at >= datetime('now', 'start of day')"),
+    },
+    week: {
+      activeUsers: count("SELECT COUNT(DISTINCT user_id) AS n FROM activity_log WHERE created_at >= datetime('now', '-7 days')"),
+      aiRequests: count("SELECT COUNT(*) AS n FROM ai_usage_logs WHERE created_at >= datetime('now', '-7 days')"),
+      newUsers: count("SELECT COUNT(*) AS n FROM users WHERE created_at >= datetime('now', '-7 days')"),
+    },
+    month: {
+      activeUsers: count("SELECT COUNT(DISTINCT user_id) AS n FROM activity_log WHERE created_at >= datetime('now', '-30 days')"),
+      aiRequests: count("SELECT COUNT(*) AS n FROM ai_usage_logs WHERE created_at >= datetime('now', '-30 days')"),
+      newUsers: count("SELECT COUNT(*) AS n FROM users WHERE created_at >= datetime('now', '-30 days')"),
+    },
   };
   const previous = bounds.previousFrom
     ? {
@@ -359,6 +382,7 @@ developerRouter.get('/overview', (req, res) => {
     from: bounds.from,
     generatedAt: rangeEnd,
     metrics,
+    usage,
     deltas: {
       newUsers: previous ? percentChange(metrics.newUsers, previous.newUsers) : null,
       aiRequests: previous ? percentChange(metrics.aiRequests, previous.aiRequests) : null,
@@ -448,7 +472,7 @@ developerRouter.get('/users', (req, res) => {
   const rows = all<{
     id: number;
     username: string;
-    email: string;
+    email: string | null;
     role: string;
     is_active: number;
     created_at: string;
@@ -517,7 +541,7 @@ developerRouter.get('/users/:id', (req, res, next) => {
     const user = get<{
       id: number;
       username: string;
-      email: string;
+      email: string | null;
       role: string;
       is_active: number;
       created_at: string;
@@ -755,6 +779,15 @@ function analyticsPayload(range: RangeKey) {
   const churned30 = count(
     "SELECT COUNT(*) AS n FROM users WHERE created_at <= datetime('now', '-30 days') AND (last_active_at IS NULL OR last_active_at < datetime('now', '-30 days'))",
   );
+  const peakRows = all<{ hour: string; count: number }>(
+    `SELECT strftime('%H', created_at) AS hour, COUNT(*) AS count
+       FROM activity_log WHERE created_at >= ? GROUP BY hour`,
+    bounds.from,
+  );
+  const peakHours = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    count: Number(peakRows.find((row) => Number(row.hour) === hour)?.count ?? 0),
+  }));
   const signupRows = all<{ day: string; count: number }>(
     'SELECT date(created_at) AS day, COUNT(*) AS count FROM users WHERE created_at >= ? GROUP BY date(created_at)',
     bounds.seriesFrom,
@@ -852,6 +885,10 @@ function analyticsPayload(range: RangeKey) {
       mau,
       retentionRate: eligible7 > 0 ? Number(((retained7 / eligible7) * 100).toFixed(1)) : null,
       churnRate: eligible30 > 0 ? Number(((churned30 / eligible30) * 100).toFixed(1)) : null,
+      growthRate:
+        count('SELECT COUNT(*) AS n FROM users') > 0
+          ? Number(((newUsers / count('SELECT COUNT(*) AS n FROM users')) * 100).toFixed(1))
+          : null,
       aiRequests: Number(totals?.ai_requests ?? 0),
       aiSuccess: Number(totals?.ai_success ?? 0),
       aiFailed: Number(totals?.ai_failed ?? 0),
@@ -867,6 +904,7 @@ function analyticsPayload(range: RangeKey) {
       newUsers: previous ? percentChange(newUsers, previous.newUsers) : null,
       aiRequests: previous ? percentChange(Number(totals?.ai_requests ?? 0), previous.aiRequests) : null,
     },
+    peakHours,
     series: dates.map((day) => {
       const signup = signupRows.find((row) => row.day === day);
       const active = activeRows.find((row) => row.day === day);
@@ -1624,7 +1662,13 @@ developerRouter.patch('/maintenance', (req, res, next) => {
 function backupOverview() {
   const directory = join(process.cwd(), 'backups');
   if (!existsSync(directory)) {
-    return { available: false, scriptAvailable: existsSync(join(process.cwd(), 'scripts', 'backup.mjs')), items: [] };
+    return {
+      available: false,
+      scriptAvailable: existsSync(join(process.cwd(), 'scripts', 'backup.mjs')),
+      items: [],
+      total: 0,
+      lastBackupAt: null as string | null,
+    };
   }
   const items = readdirSync(directory)
     .filter((name) => !name.startsWith('.'))
@@ -1644,8 +1688,44 @@ function backupOverview() {
     available: items.length > 0,
     scriptAvailable: existsSync(join(process.cwd(), 'scripts', 'backup.mjs')),
     items,
+    total: readdirSync(directory).filter((name) => !name.startsWith('.')).length,
+    lastBackupAt: items[0]?.createdAt ?? null,
   };
 }
+
+/** نسخة متسقة عبر VACUUM INTO ثم نسخ الملفات المرفوعة. لا تُستبدل قاعدة البيانات أثناء عملها. */
+function createBackup(): { name: string; createdAt: string; sizeBytes: number } {
+  if (isRemoteDatabase) {
+    throw new HttpError(400, 'قاعدة البيانات مستضافة عن بعد؛ استخدم نسخ المزوّد بدل نسخ ملف محلي.');
+  }
+  if (!existsSync(dbPath)) throw new HttpError(400, 'ملف قاعدة البيانات غير موجود على الخادم.');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const targetDir = join(process.cwd(), 'backups', stamp);
+  mkdirSync(targetDir, { recursive: true });
+  const targetDb = join(targetDir, 'nerd.db');
+  const database = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    database.exec(`VACUUM INTO '${targetDb.replaceAll("'", "''")}'`);
+  } finally {
+    database.close();
+  }
+  if (existsSync(uploadRoot)) {
+    cpSync(uploadRoot, join(targetDir, 'uploads'), { recursive: true });
+  }
+  const info = statSync(targetDb);
+  return { name: stamp, createdAt: info.mtime.toISOString(), sizeBytes: info.size };
+}
+
+developerRouter.post('/backups', (_req, res, next) => {
+  try {
+    const admin = adminOf(res);
+    const result = createBackup();
+    audit(admin.id, 'backup.create', `backup:${result.name}`, `إنشاء نسخة احتياطية (${result.sizeBytes} بايت)`);
+    res.status(201).json({ ok: true, backup: result, backups: backupOverview() });
+  } catch (error) {
+    next(error);
+  }
+});
 
 developerRouter.get('/health', (_req, res) => {
   const started = performance.now();
@@ -1743,6 +1823,10 @@ developerRouter.get('/activity', (req, res) => {
   if (scope === 'all' || scope === 'admin') {
     const extra: string[] = [];
     const params: Array<string | number | null> = [bounds.from];
+    if (kind) {
+      extra.push('l.action = ?');
+      params.push(kind);
+    }
     if (q) {
       extra.push('(l.action LIKE ? OR l.detail LIKE ? OR u.username LIKE ?)');
       params.push(like, like, like);
@@ -1763,6 +1847,10 @@ developerRouter.get('/activity', (req, res) => {
       extra.push('l.user_id = ?');
       params.push(userId);
     }
+    if (kind) {
+      extra.push('l.task = ?');
+      params.push(kind);
+    }
     if (q) {
       extra.push('(l.task LIKE ? OR u.username LIKE ? OR l.provider LIKE ?)');
       params.push(like, like, like);
@@ -1780,6 +1868,10 @@ developerRouter.get('/activity', (req, res) => {
   if (scope === 'all' || scope === 'errors') {
     const params: Array<string | number | null> = [bounds.from];
     const extra: string[] = [];
+    if (kind) {
+      extra.push('s.source = ?');
+      params.push(kind);
+    }
     if (q) {
       extra.push('(s.message LIKE ? OR s.source LIKE ?)');
       params.push(like, like);
@@ -1932,7 +2024,7 @@ developerRouter.get('/feedback/:id', (req, res, next) => {
       resolved_at: string | null;
       user_id: number;
       username: string;
-      email: string;
+      email: string | null;
     }>(
       `SELECT r.*, u.username, u.email FROM feedback_reports r
        JOIN users u ON u.id = r.user_id WHERE r.id = ?`,

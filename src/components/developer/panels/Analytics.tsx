@@ -57,6 +57,7 @@ export function DeveloperAnalytics({ range }: { range: RangeKey }) {
         <Kpi label="WAU / MAU" value={`${number(data.metrics.wau)} / ${number(data.metrics.mau)}`} tone="yellow" hint="أسبوعي / شهري" />
         <Kpi label="معدل العودة" value={data.metrics.retentionRate === null ? '—' : `${decimal(data.metrics.retentionRate)}%`} tone="mint" hint="من هم خارج أول 7 أيام" />
         <Kpi label="معدل التوقف" value={data.metrics.churnRate === null ? '—' : `${decimal(data.metrics.churnRate)}%`} tone="pink" hint="غير نشطين 30 يومًا" danger />
+        <Kpi label="معدل النمو" value={data.metrics.growthRate === null ? '—' : `${decimal(data.metrics.growthRate)}%`} tone="blue" hint="الجدد مقابل كل الحسابات" />
         <Kpi label="طلبات AI" value={number(data.metrics.aiRequests)} delta={data.deltas.aiRequests} tone="yellow" />
         <Kpi label="نجاح / فشل" value={`${number(data.metrics.aiSuccess)} / ${number(data.metrics.aiFailed)}`} tone="lavender" />
         <Kpi label="الرموز" value={number(data.metrics.tokens)} hint="استهلاك مسجل" tone="blue" />
@@ -84,13 +85,42 @@ export function DeveloperAnalytics({ range }: { range: RangeKey }) {
         </Panel>
       </div>
 
-      <Panel title="استخدام الأدوات" subtitle="عدد مرات الاستخدام وعدد المستخدمين ونسبة كل أداة">
+      <div className="dev-grid-2">
+        <Panel title="استخدام الأدوات" subtitle="عدد مرات الاستخدام وعدد المستخدمين ونسبة كل أداة">
+          <UsageBars
+            items={data.tools.map((tool, index) => ({
+              label: tool.title,
+              value: tool.uses,
+              share: tool.share,
+              tone: ['#6ba8ff', '#8ed6a0', '#f4a6b9', '#d8b4fe', '#ffd83d'][index % 5],
+            }))}
+          />
+        </Panel>
+        <Panel title="أقل الأدوات استخدامًا" subtitle="الفرص التي تحتاج تبسيطًا أو توعية">
+          <UsageBars
+            items={[...data.tools]
+              .sort((a, b) => a.uses - b.uses || a.title.localeCompare(b.title, 'ar'))
+              .slice(0, 5)
+              .map((tool) => ({
+                label: tool.title,
+                value: tool.uses,
+                share: tool.share,
+                tone: '#e78fa4',
+              }))}
+          />
+        </Panel>
+      </div>
+
+      <Panel title="أوقات النشاط الأكثر شيوعًا" subtitle="توزيع أحداث المستخدمين على ساعات اليوم (UTC)">
         <UsageBars
-          items={data.tools.map((tool, index) => ({
-            label: tool.title,
-            value: tool.uses,
-            share: tool.share,
-            tone: ['#6ba8ff', '#8ed6a0', '#f4a6b9', '#d8b4fe', '#ffd83d'][index % 5],
+          items={data.peakHours.map((slot) => ({
+            label: `${String(slot.hour).padStart(2, '0')}:00`,
+            value: slot.count,
+            share:
+              Math.max(...data.peakHours.map((item) => item.count)) > 0
+                ? Number(((slot.count / Math.max(...data.peakHours.map((item) => item.count))) * 100).toFixed(1))
+                : 0,
+            tone: slot.count === Math.max(...data.peakHours.map((item) => item.count)) ? '#d39b4b' : '#6ba8ff',
           }))}
         />
       </Panel>

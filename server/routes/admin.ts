@@ -78,7 +78,7 @@ adminRouter.get('/admin/users', (req, res) => {
   const rows = all<{
     id: number;
     username: string;
-    email: string;
+    email: string | null;
     role: 'student' | 'admin';
     is_active: number;
     created_at: string;

@@ -4,6 +4,8 @@ import {
   Bot,
   CheckCircle2,
   MessageSquareWarning,
+  Repeat2,
+  UserCheck,
   Users,
   UserPlus,
   UserX,
@@ -81,12 +83,45 @@ export function DeveloperOverview({
           hint={data.rangeLabel}
           delta={data.deltas.newUsers}
         />
+        <Kpi label="نشطون آخر 7 أيام" value={number(data.metrics.active7d)} icon={<UserCheck size={17} />} tone="mint" hint="آخر ظهور خلال أسبوع" />
+        <Kpi label="عادوا للاستخدام" value={number(data.metrics.returningUsers)} icon={<Repeat2 size={17} />} tone="blue" hint="حسابات قديمة نشطت هذا الأسبوع" />
         <Kpi label="حسابات معطّلة" value={number(data.metrics.disabledUsers)} icon={<UserX size={17} />} tone="pink" danger={data.metrics.disabledUsers > 0} />
         <Kpi label="طلبات AI اليوم" value={number(data.metrics.aiToday)} icon={<Bot size={17} />} tone="yellow" hint="كل الطلبات" />
-        <Kpi label="نجاح طلبات AI" value={data.successRate === null ? '—' : `${decimal(data.successRate)}%`} icon={<CheckCircle2 size={17} />} tone="mint" hint="خلال الفترة" />
+        <Kpi label="طلبات ناجحة" value={number(data.metrics.aiSuccess)} icon={<CheckCircle2 size={17} />} tone="mint" hint={data.successRate === null ? 'لا توجد طلبات' : `${decimal(data.successRate)}% نجاح`} />
         <Kpi label="طلبات فاشلة" value={number(data.metrics.aiFailed)} icon={<XCircle size={17} />} tone="pink" danger={data.metrics.aiFailed > 0} hint={data.failureRate === null ? 'لا توجد طلبات' : `${decimal(data.failureRate)}% من الطلبات`} />
         <Kpi label="أدوات مفعّلة" value={number(data.metrics.activeTools)} icon={<Wrench size={17} />} tone="lavender" hint="من أصل كل الأدوات" />
       </div>
+
+      <Panel title="إحصائيات الاستخدام" subtitle="أرقام فعلية من سجلات النشاط وطلبات الذكاء الاصطناعي">
+        <div className="dev-table-wrap">
+          <table className="dev-table" style={{ minWidth: 520 }}>
+            <thead>
+              <tr>
+                <th>الفترة</th>
+                <th>مستخدمون نشطون</th>
+                <th>مستخدمون جدد</th>
+                <th>طلبات الذكاء الاصطناعي</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ['اليوم', data.usage.today],
+                  ['آخر 7 أيام', data.usage.week],
+                  ['آخر 30 يومًا', data.usage.month],
+                ] as const
+              ).map(([label, bucket]) => (
+                <tr key={label}>
+                  <td data-label="الفترة"><strong>{label}</strong></td>
+                  <td data-label="مستخدمون نشطون">{number(bucket.activeUsers)}</td>
+                  <td data-label="مستخدمون جدد">{number(bucket.newUsers)}</td>
+                  <td data-label="طلبات الذكاء الاصطناعي">{number(bucket.aiRequests)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
 
       <div className="dev-grid-2">
         <Panel title="نمو المستخدمين" subtitle="حسابات جديدة ونشاط مسجّل يوميًا">

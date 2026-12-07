@@ -236,7 +236,7 @@ function findFreshUser(userId: number): AuthUser | null {
   const row = get<{
     id: number;
     username: string;
-    email: string;
+    email: string | null;
     role: 'student' | 'admin';
     avatar_url: string | null;
     country_id: number | null;

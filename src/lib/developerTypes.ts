@@ -1,7 +1,7 @@
 export type RangeKey = 'today' | '7d' | '30d' | '90d' | 'all';
 
 export interface DeveloperContext {
-  admin: { username: string; email: string; memberSince: string };
+  admin: { username: string; email: string | null; memberSince: string };
   maintenance: { enabled: boolean; message: string };
   services: { database: string; server: string; aiConfigured: boolean };
   counts: { unreadFeedback: number; scheduledNotifications: number; disabledTools: number };
@@ -47,14 +47,22 @@ export interface OverviewData {
   metrics: {
     users: number;
     activeToday: number;
+    active7d: number;
+    returningUsers: number;
     newUsers: number;
     disabledUsers: number;
     aiToday: number;
     aiRequests: number;
     aiSuccess: number;
     aiFailed: number;
+    returningNote?: string;
     activeTools: number;
     feedbackOpen: number;
+  };
+  usage: {
+    today: { activeUsers: number; aiRequests: number; newUsers: number };
+    week: { activeUsers: number; aiRequests: number; newUsers: number };
+    month: { activeUsers: number; aiRequests: number; newUsers: number };
   };
   deltas: { newUsers: number | null; aiRequests: number | null };
   successRate: number | null;
@@ -76,7 +84,7 @@ export interface OverviewData {
 export interface AdminUserRow {
   id: number;
   username: string;
-  email: string;
+  email: string | null;
   role: string;
   isActive: boolean;
   isDeveloper: boolean;
@@ -104,7 +112,7 @@ export interface DeveloperUserDetail {
   user: {
     id: number;
     username: string;
-    email: string;
+    email: string | null;
     role: string;
     isActive: boolean;
     isDeveloper: boolean;
@@ -168,6 +176,7 @@ export interface AnalyticsData {
     mau: number;
     retentionRate: number | null;
     churnRate: number | null;
+    growthRate: number | null;
     aiRequests: number;
     aiSuccess: number;
     aiFailed: number;
@@ -190,6 +199,7 @@ export interface AnalyticsData {
     tokens: number;
     costUsd: number;
   }>;
+  peakHours: Array<{ hour: number; count: number }>;
   tools: ToolUsage[];
   providers: Array<{
     provider: string;
@@ -335,7 +345,13 @@ export interface HealthData {
     providers: Array<{ id: string; label: string; configured: boolean; model: string | null; vision: boolean; baseUrlHost: string | null }>;
   };
   storage: { status: string; path: string };
-  backups: { available: boolean; scriptAvailable: boolean; items: Array<{ name: string; createdAt: string | null; sizeBytes: number }> };
+  backups: {
+    available: boolean;
+    scriptAvailable: boolean;
+    items: Array<{ name: string; createdAt: string | null; sizeBytes: number }>;
+    total: number;
+    lastBackupAt: string | null;
+  };
   errors: Array<{ id: number; source: string; code: string | null; message: string; path: string | null; createdAt: string }>;
   generatedAt: string;
 }
@@ -397,7 +413,7 @@ export interface FeedbackDetailData {
 }
 
 export interface SettingsData {
-  admin: { username: string; email: string; memberSince: string; role: string };
+  admin: { username: string; email: string | null; memberSince: string; role: string };
   app: {
     name: string;
     aiDailyLimit: number;

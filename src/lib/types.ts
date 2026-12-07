@@ -1,7 +1,7 @@
 export interface AuthUser {
   id: number;
   username: string;
-  email: string;
+  email: string | null;
   role: 'student' | 'admin';
   avatarUrl: string | null;
   countryId: number | null;
@@ -100,34 +100,6 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-export interface AdminUser {
-  id: number;
-  username: string;
-  email: string;
-  role: 'student' | 'admin';
-  isActive: boolean;
-  createdAt: string;
-  lastActiveAt: string | null;
-  gradeName: string | null;
-  testsCompleted: number;
-  points: number;
-}
-
-export interface AdminOverview {
-  counts: {
-    users: number;
-    active7d: number;
-    admins: number;
-    books: number;
-    tests: number;
-    aiRequests: number;
-    storageBytes: number;
-    aiCostUsd: number;
-  };
-  signups: Array<{ day: string; count: number }>;
-  settings: Record<string, string>;
-}
-
 export interface AdminSubject {
   id: number;
   name: string;
@@ -136,29 +108,4 @@ export interface AdminSubject {
   curriculumName: string;
   isActive: boolean;
   unitsCount: number;
-}
-
-export interface AdminLog {
-  id: number;
-  action: string;
-  target: string | null;
-  detail: string | null;
-  createdAt: string;
-  adminName: string | null;
-}
-
-export interface AiUsage {
-  totals: { requests: number; tokens: number; costUsd: number };
-  logs: Array<{
-    id: number;
-    task: string;
-    provider: string | null;
-    model: string | null;
-    tokensIn: number;
-    tokensOut: number;
-    costUsd: number;
-    status: string;
-    createdAt: string;
-    username: string | null;
-  }>;
 }

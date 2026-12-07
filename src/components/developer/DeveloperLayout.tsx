@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BarChart3,
   Bell,
+  BookOpen,
   Bot,
   Gauge,
   HeartHandshake,
@@ -34,6 +35,7 @@ export type DeveloperTab =
   | 'notifications'
   | 'ads'
   | 'tools'
+  | 'subjects'
   | 'health'
   | 'activity'
   | 'feedback'
@@ -47,11 +49,14 @@ const nav: Array<{ key: DeveloperTab; label: string; icon: typeof Gauge }> = [
   { key: 'notifications', label: 'الإشعارات', icon: Bell },
   { key: 'ads', label: 'الإعلانات الداخلية', icon: Megaphone },
   { key: 'tools', label: 'الأدوات والصيانة', icon: Wrench },
+  { key: 'subjects', label: 'المواد والمناهج', icon: BookOpen },
   { key: 'health', label: 'صحة النظام', icon: Activity },
   { key: 'activity', label: 'سجل النشاطات', icon: SlidersHorizontal },
   { key: 'feedback', label: 'الشكاوى والاقتراحات', icon: MessageSquareWarning },
   { key: 'settings', label: 'الإعدادات', icon: Settings },
 ];
+
+export const developerTabKeys = nav.map((item) => item.key);
 
 export function DeveloperLayout({
   active,
@@ -84,7 +89,7 @@ export function DeveloperLayout({
             <Logo size={38} />
           </Link>
           <span className="dev-brand-tag">
-            <ShieldCheck size={12} /> لوحة المطوّر
+            <ShieldCheck size={12} /> لوحة الإدارة
           </span>
         </div>
 
@@ -96,7 +101,7 @@ export function DeveloperLayout({
           </span>
         </div>
 
-        <nav className="dev-nav" aria-label="أقسام لوحة المطوّر">
+        <nav className="dev-nav" aria-label="أقسام لوحة الإدارة">
           {nav.map((item) => {
             const Icon = item.icon;
             const badge =
@@ -155,7 +160,7 @@ export function DeveloperLayout({
         <header className="dev-topbar">
           <div className="dev-mobile-brand">
             <Logo size={31} />
-            <span>لوحة المطوّر</span>
+            <span>لوحة الإدارة</span>
           </div>
           <div className="dev-topbar-actions">
             {showRange && (
@@ -184,7 +189,7 @@ export function DeveloperLayout({
           </div>
         </header>
 
-        <nav className="dev-mobile-nav" aria-label="أقسام لوحة المطوّر">
+        <nav className="dev-mobile-nav" aria-label="أقسام لوحة الإدارة">
           {nav.map((item) => {
             const Icon = item.icon;
             return (

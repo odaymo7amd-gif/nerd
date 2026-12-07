@@ -21,7 +21,6 @@ import {
   type AuthUser,
 } from '../auth.ts';
 import { HttpError, rateLimit } from '../http.ts';
-import { developerUserId } from '../developerConfig.ts';
 import { sendMail } from '../mailer.ts';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -30,7 +29,6 @@ export const authRouter = Router();
 const registerSchema = z
   .object({
     username: z.string().trim().min(3, 'اسم المستخدم قصير جدًا.').max(40, 'اسم المستخدم طويل جدًا.'),
-    email: z.string().trim().email('البريد الإلكتروني غير صحيح.'),
     password: z.string().min(8, 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.'),
     confirmPassword: z.string(),
   })
@@ -40,7 +38,7 @@ const registerSchema = z
   });
 
 const loginSchema = z.object({
-  email: z.string().trim().email('البريد الإلكتروني غير صحيح.'),
+  username: z.string().trim().min(1, 'اسم المستخدم مطلوب.'),
   password: z.string().min(1, 'كلمة المرور مطلوبة.'),
   remember: z.boolean().optional().default(false),
 });
@@ -62,12 +60,6 @@ authRouter.post(
       const payload = registerSchema.parse(req.body);
       assertPasswordPolicy(payload.password);
 
-      const emailTaken = get<{ id: number }>(
-        'SELECT id FROM users WHERE email = ? COLLATE NOCASE',
-        payload.email,
-      );
-      if (emailTaken) throw new HttpError(409, 'هذا البريد الإلكتروني مستخدم مسبقًا.');
-
       const usernameTaken = get<{ id: number }>(
         'SELECT id FROM users WHERE lower(username) = lower(?)',
         payload.username,
@@ -75,17 +67,13 @@ authRouter.post(
       if (usernameTaken) throw new HttpError(409, 'اسم المستخدم مستخدم مسبقًا، جرّب اسمًا آخر.');
 
       const created = run(
-        'INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)',
+        'INSERT INTO users (username, password_hash) VALUES (?, ?)',
         payload.username,
-        payload.email,
         hashPassword(payload.password),
       );
       const userId = created.lastInsertRowid;
-      // على قاعدة جديدة أول حساب يأخذ id=1. إذا كان هذا هو معرّف المطوّر
-      // المضبوط في البيئة، نمنحه الدور فورًا بدل انتظار إعادة تشغيل الخادم.
-      if (userId === developerUserId()) {
-        run("UPDATE users SET role = 'admin' WHERE id = ?", userId);
-      }
+      // التسجيل العادي يُنشئ طالبًا دائمًا. لا يوجد أي مسار يمنح دور المدير من هنا؛
+      // الترقية تتم فقط بمعرّف ثابت مضبوط في الخادم أو بأمر إداري صريح.
 
       run('INSERT INTO user_statistics (user_id) VALUES (?)', userId);
       createNotification(
@@ -119,22 +107,19 @@ authRouter.post(
     try {
       const payload = loginSchema.parse(req.body);
       const row = get<{ id: number; is_active: number; password_hash: string; role: string }>(
-        'SELECT id, is_active, password_hash, role FROM users WHERE email = ? COLLATE NOCASE',
-        payload.email,
+        'SELECT id, is_active, password_hash, role FROM users WHERE lower(username) = lower(?)',
+        payload.username,
       );
       if (!row || !verifyPassword(payload.password, row.password_hash)) {
-        throw new HttpError(401, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+        throw new HttpError(401, 'اسم المستخدم أو كلمة المرور غير صحيحة.');
       }
       if (!row.is_active) {
         throw new HttpError(403, 'تم تعطيل هذا الحساب. تواصل مع الدعم لمزيد من المعلومات.');
       }
-      if (row.id === developerUserId() && row.role !== 'admin') {
-        run("UPDATE users SET role = 'admin' WHERE id = ?", row.id);
-      }
-
       const token = createSession(row.id, payload.remember, req.headers['user-agent'] ?? '');
       setSessionCookie(res, token, payload.remember);
       touchLastActive(row.id);
+      logActivity(row.id, 'auth', 'تسجيل الدخول', 'دخول ناجح باسم المستخدم وكلمة المرور.');
       const user = findSessionUser(token);
       if (!user) throw new HttpError(500, 'تعذر إنشاء الجلسة.');
       res.json({ user: publicUser(user) });

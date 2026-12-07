@@ -116,7 +116,7 @@ export default function DeveloperUserPage() {
           <DevHeader
             eyebrow={`الحساب #${data.user.id}`}
             title={data.user.username}
-            subtitle={`${data.user.email} · ${data.user.countryName ?? 'دولة غير محددة'} · ${data.user.gradeName ?? 'صف غير محدد'}`}
+            subtitle={[data.user.email, data.user.countryName ?? 'دولة غير محددة', data.user.gradeName ?? 'صف غير محدد'].filter(Boolean).join(' · ')}
             actions={
               <>
                 {!data.user.isDeveloper && (

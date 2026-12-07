@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { DeveloperLayout, type DeveloperTab } from '../components/developer/DeveloperLayout.tsx';
+import { DeveloperLayout, developerTabKeys, type DeveloperTab } from '../components/developer/DeveloperLayout.tsx';
 import { DeveloperOverview } from '../components/developer/panels/Overview.tsx';
 import { DeveloperUsers } from '../components/developer/panels/Users.tsx';
 import { DeveloperAnalytics } from '../components/developer/panels/Analytics.tsx';
@@ -8,6 +8,7 @@ import { DeveloperAi } from '../components/developer/panels/Ai.tsx';
 import { DeveloperNotifications } from '../components/developer/panels/Notifications.tsx';
 import { DeveloperAds } from '../components/developer/panels/Ads.tsx';
 import { DeveloperTools } from '../components/developer/panels/Tools.tsx';
+import { DeveloperSubjects } from '../components/developer/panels/Subjects.tsx';
 import { DeveloperHealth } from '../components/developer/panels/Health.tsx';
 import { DeveloperActivity } from '../components/developer/panels/Activity.tsx';
 import { DeveloperFeedback } from '../components/developer/panels/Feedback.tsx';
@@ -17,22 +18,8 @@ import type { DeveloperContext, RangeKey } from '../lib/developerTypes.ts';
 import { LoadingBlock } from '../components/developer/ui.tsx';
 import '../developer.css';
 
-const tabKeys: DeveloperTab[] = [
-  'overview',
-  'users',
-  'analytics',
-  'ai',
-  'notifications',
-  'ads',
-  'tools',
-  'health',
-  'activity',
-  'feedback',
-  'settings',
-];
-
 function asTab(value: string | null): DeveloperTab {
-  return tabKeys.includes(value as DeveloperTab) ? (value as DeveloperTab) : 'overview';
+  return developerTabKeys.includes(value as DeveloperTab) ? (value as DeveloperTab) : 'overview';
 }
 
 export default function DeveloperPage() {
@@ -95,6 +82,7 @@ export default function DeveloperPage() {
           )}
           {tab === 'ads' && <DeveloperAds />}
           {tab === 'tools' && <DeveloperTools onRefreshContext={loadContext} />}
+          {tab === 'subjects' && <DeveloperSubjects />}
           {tab === 'health' && <DeveloperHealth />}
           {tab === 'activity' && <DeveloperActivity range={range} />}
           {tab === 'feedback' && <DeveloperFeedback onRefreshContext={loadContext} />}

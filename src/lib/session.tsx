@@ -18,10 +18,9 @@ interface SessionContextValue {
   theme: Theme;
   setUser: (user: AuthUser | null) => void;
   refresh: () => Promise<void>;
-  login: (email: string, password: string, remember: boolean) => Promise<AuthUser>;
+  login: (username: string, password: string, remember: boolean) => Promise<AuthUser>;
   register: (payload: {
     username: string;
-    email: string;
     password: string;
     confirmPassword: string;
   }) => Promise<AuthUser>;
@@ -91,8 +90,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [setUser]);
 
   const login = useCallback(
-    async (email: string, password: string, remember: boolean) => {
-      const data = await api.post<{ user: AuthUser }>('/auth/login', { email, password, remember });
+    async (username: string, password: string, remember: boolean) => {
+      const data = await api.post<{ user: AuthUser }>('/auth/login', { username, password, remember });
       setUser(data.user);
       return data.user;
     },
@@ -100,7 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (payload: { username: string; email: string; password: string; confirmPassword: string }) => {
+    async (payload: { username: string; password: string; confirmPassword: string }) => {
       const data = await api.post<{ user: AuthUser }>('/auth/register', payload);
       setUser(data.user);
       return data.user;

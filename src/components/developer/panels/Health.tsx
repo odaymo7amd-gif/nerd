@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, Database, HardDrive, RefreshCw, Server, ShieldCheck } from 'lucide-react';
+import { Activity, Archive, Database, HardDrive, RefreshCw, Server, ShieldCheck } from 'lucide-react';
 import { DevError, DevHeader, EmptyBlock, Kpi, LoadingBlock, Panel, StatusBadge } from '../ui.tsx';
 import { api, ApiError, formatBytes, formatDateTime } from '../../../lib/api.ts';
 import type { HealthData } from '../../../lib/developerTypes.ts';
@@ -11,6 +11,8 @@ const statusTone = (status: string): 'ok' | 'warn' | 'bad' | 'muted' =>
 export function DeveloperHealth() {
   const [data, setData] = useState<HealthData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -29,11 +31,30 @@ export function DeveloperHealth() {
     };
   }, [refreshKey]);
 
+  async function createBackup() {
+    if (backupBusy) return;
+    if (!window.confirm('إنشاء نسخة احتياطية الآن من قاعدة البيانات والملفات؟')) return;
+    setBackupBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api.post<{ backup: { name: string } }>('/developer/backups');
+      setNotice(`تم إنشاء النسخة الاحتياطية: ${result.backup.name}`);
+      setRefreshKey((value) => value + 1);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'تعذّر إنشاء النسخة الاحتياطية.');
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
   if (error) return <DevError>{error}</DevError>;
   if (!data) return <LoadingBlock label="جار فحص الخادم وقاعدة البيانات…" />;
 
   return (
     <div className="dev-stack">
+      {notice && <div className="dev-success">{notice}</div>}
+
       <DevHeader
         eyebrow="System Health"
         title="صحة النظام والأداء"
@@ -93,16 +114,24 @@ export function DeveloperHealth() {
       </div>
 
       <div className="dev-grid-2">
-        <Panel title="النسخ الاحتياطي" subtitle="لا توجد أزرار وهمية؛ هذه حالة النظام الفعلي فقط">
+        <Panel title="النسخ الاحتياطي" subtitle="نسخة متسقة من قاعدة البيانات والملفات المرفوعة">
           <div className="dev-backup-state">
             <StatusBadge tone={data.backups.scriptAvailable ? 'ok' : 'warn'} dot>
               {data.backups.scriptAvailable ? 'سكربت النسخ متاح على الخادم' : 'السكربت غير متاح'}
             </StatusBadge>
             <p>
-              {data.backups.available
-                ? `آخر نسخة محفوظة: ${data.backups.items[0]?.name}`
+              {data.backups.lastBackupAt
+                ? `آخر نسخة: ${formatDateTime(data.backups.lastBackupAt)} · ${number(data.backups.total)} نسخة محفوظة`
                 : 'لا توجد نسخ محفوظة في مجلد backups بعد.'}
             </p>
+            <button
+              type="button"
+              className="dev-btn dev-btn-primary"
+              disabled={backupBusy}
+              onClick={() => void createBackup()}
+            >
+              <Archive size={15} /> {backupBusy ? 'جار إنشاء النسخة…' : 'إنشاء نسخة احتياطية الآن'}
+            </button>
           </div>
           {data.backups.items.length > 0 && (
             <ul className="dev-backup-list">
@@ -115,7 +144,8 @@ export function DeveloperHealth() {
             </ul>
           )}
           <p className="dev-muted-note">
-            الاستعادة غير مفعّلة من الواجهة. تُدار النسخ من سكربت الخادم حاليًا لحماية البيانات.
+            الاستعادة غير مفعّلة من الواجهة لأن استبدال ملف SQLite أثناء عمل الخادم غير آمن. لاستعادة نسخة:
+            أوقف الخادم ثم استبدل data/nerd.db بمحتوى النسخة وأعد التشغيل.
           </p>
         </Panel>
 

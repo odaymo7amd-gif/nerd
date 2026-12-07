@@ -71,7 +71,7 @@ export function DeveloperSettings({ onRefreshContext }: { onRefreshContext: () =
             <span className="dev-avatar">{data.admin.username.slice(0, 2).toUpperCase()}</span>
             <div className="min-w-0 flex-1">
               <strong>{data.admin.username}</strong>
-              <small dir="ltr">{data.admin.email}</small>
+              {data.admin.email ? <small dir="ltr">{data.admin.email}</small> : null}
               <span className="dev-badge dev-badge-info"><ShieldCheck size={12} /> {data.admin.role}</span>
             </div>
           </div>

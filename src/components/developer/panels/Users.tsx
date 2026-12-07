@@ -167,7 +167,7 @@ export function DeveloperUsers({
                         <span className="dev-avatar-sm">{user.username.slice(0, 2).toUpperCase()}</span>
                         <span className="min-w-0">
                           <strong>{user.username}</strong>
-                          <small dir="ltr">{user.email}</small>
+                          {user.email ? <small dir="ltr">{user.email}</small> : null}
                         </span>
                       </button>
                     </td>

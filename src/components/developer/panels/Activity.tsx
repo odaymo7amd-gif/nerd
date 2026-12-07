@@ -10,6 +10,8 @@ export function DeveloperActivity({ range }: { range: RangeKey }) {
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState('all');
   const [q, setQ] = useState('');
+  const [kind, setKind] = useState('');
+  const [userId, setUserId] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
 
@@ -23,6 +25,8 @@ export function DeveloperActivity({ range }: { range: RangeKey }) {
         limit: '25',
         scope,
         q: q.trim(),
+        kind: kind.trim(),
+        userId: userId.trim(),
       });
       const payload = await api.get<ActivityData>(`/developer/activity?${params}`);
       setData(payload);
@@ -32,7 +36,7 @@ export function DeveloperActivity({ range }: { range: RangeKey }) {
     } finally {
       setLoading(false);
     }
-  }, [range, page, scope, q]);
+  }, [range, page, scope, q, kind, userId]);
 
   useEffect(() => {
     void load(1);
@@ -56,6 +60,23 @@ export function DeveloperActivity({ range }: { range: RangeKey }) {
         <form className="dev-search" onSubmit={submit}>
           <Search size={17} />
           <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="ابحث في العناوين والتفاصيل والمستخدمين…" aria-label="بحث السجل" />
+          <input
+            value={kind}
+            onChange={(event) => setKind(event.target.value)}
+            placeholder="نوع العملية (مثال: auth)"
+            aria-label="تصفية حسب نوع العملية"
+            dir="ltr"
+            className="dev-filter-input"
+          />
+          <input
+            value={userId}
+            onChange={(event) => setUserId(event.target.value.replace(/[^0-9]/g, ''))}
+            placeholder="معرّف المستخدم"
+            aria-label="تصفية حسب المستخدم"
+            inputMode="numeric"
+            dir="ltr"
+            className="dev-filter-input"
+          />
           <button type="submit" className="dev-btn dev-btn-primary">بحث</button>
         </form>
       </div>

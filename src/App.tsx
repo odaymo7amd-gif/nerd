@@ -1,47 +1,59 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
-import { AppShell } from './components/AppShell.tsx';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { FullPageLoader } from './components/ui.tsx';
 import { useSession } from './lib/session.tsx';
-import LoginPage from './pages/Login.tsx';
-import RegisterPage from './pages/Register.tsx';
-import ForgotPasswordPage from './pages/ForgotPassword.tsx';
-import ResetPasswordPage from './pages/ResetPassword.tsx';
-import OnboardingPage from './pages/Onboarding.tsx';
-import HomePage from './pages/Home.tsx';
-import ToolsPage from './pages/Tools.tsx';
-import MorePage from './pages/More.tsx';
-import SupportDeveloperPage from './pages/SupportDeveloper.tsx';
-import ProfilePage from './pages/Profile.tsx';
-import SettingsPage from './pages/Settings.tsx';
-import NotificationsPage from './pages/Notifications.tsx';
-import FeedbackPage from './pages/Feedback.tsx';
-import DeveloperPage from './pages/Developer.tsx';
-import DeveloperUserPage from './pages/DeveloperUser.tsx';
-import ContentLibraryPage from './pages/ContentLibrary.tsx';
-import ContentNewPage from './pages/ContentNew.tsx';
-import ContentViewPage from './pages/ContentView.tsx';
-import BooksPage from './pages/Books.tsx';
-import BookUploadPage from './pages/BookUpload.tsx';
-import BookViewPage from './pages/BookView.tsx';
-import SummaryPage from './pages/Summary.tsx';
-import SummaryViewPage from './pages/SummaryView.tsx';
-import AssistantPage from './pages/Assistant.tsx';
-import AskTeacherPage from './pages/AskTeacher.tsx';
-import StudyToolPage from './pages/StudyTool.tsx';
-import EnglishLearningPage, { ArabicLearningPage } from './pages/EnglishLearning.tsx';
-import SchedulePage from './pages/Schedule.tsx';
-import SearchPage from './pages/Search.tsx';
-import ChallengePage from './pages/Challenge.tsx';
-import TestsPage from './pages/Tests.tsx';
-import QuestionBankPage from './pages/QuestionBank.tsx';
-import TestViewPage from './pages/TestView.tsx';
-import TestTakePage from './pages/TestTake.tsx';
-import TestResultPage from './pages/TestResult.tsx';
-import NotFoundPage from './pages/NotFound.tsx';
-import LegalPage from './pages/Legal.tsx';
 
-function Protected({ children, developerOnly = false }: { children: ReactNode; developerOnly?: boolean }) {
+// كل صفحة تُحمَّل عند الحاجة فقط، حتى لا يدفع المستخدم ثمن أدوات لا يستخدمها.
+const LoginPage = lazy(() => import('./pages/Login.tsx'));
+const RegisterPage = lazy(() => import('./pages/Register.tsx'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPassword.tsx'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPassword.tsx'));
+const OnboardingPage = lazy(() => import('./pages/Onboarding.tsx'));
+const HomePage = lazy(() => import('./pages/Home.tsx'));
+const ToolsPage = lazy(() => import('./pages/Tools.tsx'));
+const MorePage = lazy(() => import('./pages/More.tsx'));
+const SupportDeveloperPage = lazy(() => import('./pages/SupportDeveloper.tsx'));
+const ProfilePage = lazy(() => import('./pages/Profile.tsx'));
+const SettingsPage = lazy(() => import('./pages/Settings.tsx'));
+const NotificationsPage = lazy(() => import('./pages/Notifications.tsx'));
+const FeedbackPage = lazy(() => import('./pages/Feedback.tsx'));
+const DeveloperPage = lazy(() => import('./pages/Developer.tsx'));
+const DeveloperUserPage = lazy(() => import('./pages/DeveloperUser.tsx'));
+const ContentLibraryPage = lazy(() => import('./pages/ContentLibrary.tsx'));
+const ContentNewPage = lazy(() => import('./pages/ContentNew.tsx'));
+const ContentViewPage = lazy(() => import('./pages/ContentView.tsx'));
+const BooksPage = lazy(() => import('./pages/Books.tsx'));
+const BookUploadPage = lazy(() => import('./pages/BookUpload.tsx'));
+const BookViewPage = lazy(() => import('./pages/BookView.tsx'));
+const SummaryPage = lazy(() => import('./pages/Summary.tsx'));
+const SummaryViewPage = lazy(() => import('./pages/SummaryView.tsx'));
+const AssistantPage = lazy(() => import('./pages/Assistant.tsx'));
+const AskTeacherPage = lazy(() => import('./pages/AskTeacher.tsx'));
+const StudyToolPage = lazy(() => import('./pages/StudyTool.tsx'));
+const EnglishLearningPage = lazy(() => import('./pages/EnglishLearning.tsx'));
+const ArabicLearningPage = lazy(() =>
+  import('./pages/EnglishLearning.tsx').then((module) => ({ default: module.ArabicLearningPage })),
+);
+const SchedulePage = lazy(() => import('./pages/Schedule.tsx'));
+const SearchPage = lazy(() => import('./pages/Search.tsx'));
+const ChallengePage = lazy(() => import('./pages/Challenge.tsx'));
+const TestsPage = lazy(() => import('./pages/Tests.tsx'));
+const QuestionBankPage = lazy(() => import('./pages/QuestionBank.tsx'));
+const TestViewPage = lazy(() => import('./pages/TestView.tsx'));
+const TestTakePage = lazy(() => import('./pages/TestTake.tsx'));
+const TestResultPage = lazy(() => import('./pages/TestResult.tsx'));
+const NotFoundPage = lazy(() => import('./pages/NotFound.tsx'));
+const LegalPage = lazy(() => import('./pages/Legal.tsx'));
+
+function Protected({
+  children,
+  developerOnly = false,
+  adminOnly = false,
+}: {
+  children: ReactNode;
+  developerOnly?: boolean;
+  adminOnly?: boolean;
+}) {
   const { user, loading } = useSession();
   const location = useLocation();
 
@@ -57,6 +69,7 @@ function Protected({ children, developerOnly = false }: { children: ReactNode; d
     return <Navigate to="/onboarding" replace />;
   }
   if (developerOnly && !user.isDeveloper) return <Navigate to="/" replace />;
+  if (adminOnly && !user.isDeveloper) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -75,7 +88,14 @@ function PublicOnly({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-md px-4">
+          <FullPageLoader />
+        </div>
+      }
+    >
+      <Routes>
       <Route
         path="/login"
         element={
@@ -395,15 +415,14 @@ export default function App() {
       <Route
         path="/admin"
         element={
-          <Protected>
-            <Navigate to="/developer" replace />
+          <Protected adminOnly>
+            <DeveloperPage />
           </Protected>
         }
       />
 
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
-
-export { AppShell };

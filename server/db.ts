@@ -77,6 +77,59 @@ db.exec(
 );
 db.exec('CREATE INDEX IF NOT EXISTS idx_chunks_book_page ON document_chunks (book_id, page_from)');
 
+// البريد الإلكتروني أصبح اختياريًا بعد أن صار التسجيل باسم المستخدم فقط.
+// SQLite لا يسمح بتخفيف NOT NULL عبر ALTER، فنعيد بناء الجدول مرة واحدة مع
+// نسخ كل الصفوف كما هي: الحسابات القديمة تحتفظ ببريدها، والجديدة تُخزَّن بـ NULL.
+function ensureOptionalUserEmail(): void {
+  const columns = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string; notnull: number }>;
+  const email = columns.find((column) => column.name === 'email');
+  if (!email || email.notnull === 0) return;
+
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec(`
+BEGIN;
+CREATE TABLE users_email_nullable (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  email TEXT UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
+  avatar_url TEXT,
+  country_id INTEGER REFERENCES countries(id) ON DELETE SET NULL,
+  curriculum_id INTEGER REFERENCES curricula(id) ON DELETE SET NULL,
+  grade_level_id INTEGER REFERENCES grade_levels(id) ON DELETE SET NULL,
+  semester_id INTEGER REFERENCES semesters(id) ON DELETE SET NULL,
+  theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light')),
+  notifications_enabled INTEGER NOT NULL DEFAULT 1,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  onboarded_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_active_at TEXT
+);
+INSERT INTO users_email_nullable
+  (id, username, email, password_hash, role, avatar_url, country_id, curriculum_id, grade_level_id, semester_id, theme, notifications_enabled, is_active, onboarded_at, created_at, last_active_at)
+  SELECT id, username, email, password_hash, role, avatar_url, country_id, curriculum_id, grade_level_id, semester_id, theme, notifications_enabled, is_active, onboarded_at, created_at, last_active_at
+    FROM users;
+DROP TABLE users;
+ALTER TABLE users_email_nullable RENAME TO users;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique ON users (lower(username));
+COMMIT;
+`);
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // لا توجد معاملة مفتوحة.
+    }
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+ensureOptionalUserEmail();
+
 export type SQLValue = string | number | null | bigint | Uint8Array;
 
 export function all<T = Record<string, unknown>>(sql: string, ...params: SQLValue[]): T[] {

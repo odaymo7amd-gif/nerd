@@ -9,7 +9,7 @@ export default function LoginPage() {
   const { login } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(email.trim(), password, remember);
+      await login(username.trim(), password, remember);
       navigate(from, { replace: true });
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'تعذّر تسجيل الدخول.');
@@ -47,16 +47,15 @@ export default function LoginPage() {
     >
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && <Alert>{error}</Alert>}
-        <Field label="البريد الإلكتروني" htmlFor="email">
+        <Field label="اسم المستخدم" htmlFor="username">
           <input
-            id="email"
-            type="email"
+            id="username"
+            type="text"
             className="input"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="student@example.com"
-            autoComplete="email"
-            dir="ltr"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            placeholder="اسم المستخدم"
+            autoComplete="username"
             required
           />
         </Field>

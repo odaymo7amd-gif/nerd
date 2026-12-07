@@ -9,7 +9,7 @@ export const SESSION_COOKIE = 'nerd_session';
 export interface AuthUser {
   id: number;
   username: string;
-  email: string;
+  email: string | null;
   role: 'student' | 'admin';
   avatarUrl: string | null;
   countryId: number | null;
@@ -28,7 +28,7 @@ export interface AuthUser {
 interface UserRow {
   id: number;
   username: string;
-  email: string;
+  email: string | null;
   password_hash: string;
   role: 'student' | 'admin';
   avatar_url: string | null;
@@ -184,8 +184,9 @@ export function requireDeveloper(req: Request, res: Response): AuthUser | null {
 export function requireAdmin(req: Request, res: Response): AuthUser | null {
   const user = requireUser(req, res);
   if (!user) return null;
-  if (user.role !== 'admin') {
-    res.status(403).json({ error: { message: 'هذه الصفحة مخصصة للمشرفين فقط.' } });
+  // الصلاحية مرتبطة بمعرّف المدير الرئيسي الثابت من البيئة، لا بمجرد الدور.
+  if (!user.isDeveloper) {
+    res.status(403).json({ error: { message: 'هذه الصفحة مخصصة للمدير الرئيسي فقط.' } });
     return null;
   }
   return user;

@@ -363,7 +363,7 @@ if [ -n "$AI_BOOK" ]; then
     expect "حذف ملخص اختبار المراجع" 200 DELETE "/api/summaries/$OFF_SUMMARY_ID" "$JAR"
   fi
 
-  expect "اختبار من مزوّد يعيد صفحة خارج النطاق" 201 POST /api/tests "$JAR" "{\"bookId\":$AI_BOOK,\"count\":3,\"types\":[\"mcq\"]}"
+  expect "اختبار من مزوّد يعيد صفحة خارج النطاق" 201 POST /api/tests "$JAR" "{\"bookId\":$AI_BOOK,\"count\":5,\"types\":[\"mcq\"]}"
   OFF_TEST_ID=$(json 'test.id' 2>/dev/null || echo '')
   OFF_PAGES=$(node -e '
     const fs = require("fs");

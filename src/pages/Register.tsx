@@ -8,7 +8,7 @@ import { ApiError } from '../lib/api.ts';
 export default function RegisterPage() {
   const { register } = useSession();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ username: '', password: '', confirmPassword: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +28,6 @@ export default function RegisterPage() {
     try {
       await register({
         username: form.username.trim(),
-        email: form.email.trim(),
         password: form.password,
         confirmPassword: form.confirmPassword,
       });
@@ -63,19 +62,6 @@ export default function RegisterPage() {
             onChange={(event) => update('username', event.target.value)}
             placeholder="مثال: أحمد"
             autoComplete="nickname"
-            required
-          />
-        </Field>
-        <Field label="البريد الإلكتروني" htmlFor="email">
-          <input
-            id="email"
-            type="email"
-            className="input"
-            value={form.email}
-            onChange={(event) => update('email', event.target.value)}
-            placeholder="student@example.com"
-            autoComplete="email"
-            dir="ltr"
             required
           />
         </Field>
