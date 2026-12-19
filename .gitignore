@@ -1,5 +1,7 @@
 node_modules/
 dist/
+mafia-dist/
+mafia-android/
 data/
 .env
 .env.local

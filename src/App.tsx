@@ -44,6 +44,7 @@ const TestTakePage = lazy(() => import('./pages/TestTake.tsx'));
 const TestResultPage = lazy(() => import('./pages/TestResult.tsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFound.tsx'));
 const LegalPage = lazy(() => import('./pages/Legal.tsx'));
+const MafiaCardsPage = lazy(() => import('./pages/MafiaCards.tsx'));
 
 function Protected({
   children,
@@ -131,6 +132,7 @@ export default function App() {
 
       <Route path="/privacy" element={<LegalPage kind="privacy" />} />
       <Route path="/terms" element={<LegalPage kind="terms" />} />
+      <Route path="/mafia-card" element={<MafiaCardsPage />} />
 
       <Route
         path="/"

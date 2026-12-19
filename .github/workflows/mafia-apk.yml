@@ -1,0 +1,62 @@
+name: Build Mafia Card APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/pages/MafiaCards.tsx'
+      - 'src/pages/MafiaCards.css'
+      - 'src/mafia-main.tsx'
+      - 'mafia-card.html'
+      - 'vite.mafia.config.ts'
+      - 'scripts/prepare-mafia-apk.mjs'
+      - 'android/**'
+      - '.github/workflows/mafia-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager 'platforms;android-37' 'build-tools;37.0.0'
+
+      - name: Install dependencies
+        run: npm ci --force
+
+      - name: Install Capacitor Android runtime
+        run: npm install --no-save --package-lock=false @capacitor/android@9.2.0 @capacitor/core@9.2.0
+
+      - name: Build APK
+        run: |
+          node node_modules/vite/bin/vite.js build --config vite.mafia.config.ts
+          node scripts/prepare-mafia-apk.mjs
+          ./android/gradlew -p mafia-android assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mafia-card-debug-apk
+          path: mafia-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -9,6 +9,8 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "build": "tsc --noEmit && vite build",
+    "mafia:apk:prepare": "node node_modules/vite/bin/vite.js build --config vite.mafia.config.ts && node scripts/prepare-mafia-apk.mjs",
+    "mafia:apk:build": "npm run mafia:apk:prepare && ./android/gradlew -p mafia-android assembleDebug",
     "typecheck": "tsc --noEmit",
     "start": "tsx server/index.ts",
     "backup": "node scripts/backup.mjs",
