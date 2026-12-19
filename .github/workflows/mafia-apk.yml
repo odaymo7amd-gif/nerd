@@ -14,7 +14,7 @@ on:
       - '.github/workflows/mafia-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -60,3 +60,13 @@ jobs:
           path: mafia-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mafia-card-v${GITHUB_RUN_NUMBER}" \
+            mafia-android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "مافيا كارد v${GITHUB_RUN_NUMBER}" \
+            --notes "ملف تثبيت لعبة مافيا كارد لنظام Android." \
+            --latest
