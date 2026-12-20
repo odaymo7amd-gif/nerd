@@ -7,9 +7,12 @@ on:
       - 'src/pages/MafiaCards.tsx'
       - 'src/pages/MafiaCards.css'
       - 'src/mafia-main.tsx'
+      - 'src/mafia/**'
+      - 'public/mafia/**'
       - 'mafia-card.html'
       - 'vite.mafia.config.ts'
       - 'scripts/prepare-mafia-apk.mjs'
+      - 'scripts/generate-mafia-art.mjs'
       - 'android/**'
       - '.github/workflows/mafia-apk.yml'
 

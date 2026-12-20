@@ -1,171 +1,60 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowLeft, Check, Eye, EyeOff, Plus, RotateCcw, Shuffle, Sparkles, Trash2, Users } from 'lucide-react';
+import {useEffect,useRef,useState,type ChangeEvent,type FormEvent} from 'react';
+import {ArrowLeft,ArrowRight,Check,Clock3,Download,Eye,EyeOff,FileUp,Languages,Moon,Play,Plus,RotateCcw,Save,Settings,Shield,Shuffle,Skull,Sparkles,Sun,Trash2,Users,Volume2,VolumeX,X} from 'lucide-react';
+import {originals,teams,type Lang,type Role,type Team} from '../mafia/library';
+import {deal,defaultConfig,initial,parseData,storageKey,validate,type Config,type Data,type Session} from '../mafia/model';
+import {ui} from '../mafia/i18n';
 import './MafiaCards.css';
 
-type Role = 'mafia' | 'doctor' | 'detective' | 'citizen';
-type Player = { id: number; name: string };
-
-const roleInfo: Record<Role, { name: string; hint: string; symbol: string }> = {
-  mafia: { name: 'مافيا', hint: 'تخلّص من أهل المدينة دون أن ينكشف أمرك.', symbol: '♠' },
-  doctor: { name: 'طبيب', hint: 'احمِ لاعبًا واحدًا كل ليلة.', symbol: '✚' },
-  detective: { name: 'محقّق', hint: 'اكشف حقيقة لاعب واحد كل ليلة.', symbol: '⌕' },
-  citizen: { name: 'مواطن', hint: 'ساعد المدينة على اكتشاف المافيا.', symbol: '✦' },
-};
-
-function makeRoles(count: number): Role[] {
-  const mafiaCount = Math.max(1, Math.floor(count / 4));
-  const roles: Role[] = Array.from({ length: mafiaCount }, () => 'mafia');
-  if (count >= 6) roles.push('doctor');
-  if (count >= 7) roles.push('detective');
-  while (roles.length < count) roles.push('citizen');
-  return roles;
+type Page='home'|'setup'|'collection'|'editor'|'saved'|'history'|'settings'|'game'|'reveal'|'ended';
+const blankRole=():Role=>({id:'custom-'+crypto.randomUUID(),team:'town',color:'#54889a',enabled:true,art:'',name:{ar:'',en:''},description:{ar:'',en:''},ability:{ar:'',en:''},instructions:{ar:'',en:''},win:{ar:'',en:''},notes:{ar:'',en:''}});
+const readInitial=():Data=>{try{const raw=localStorage.getItem(storageKey);return raw?parseData(raw):initial();}catch{return initial();}};
+function iconFor(r:Role){return r.team==='mafia'?<Skull size={17}/>:r.team==='town'?<Shield size={17}/>:<Sparkles size={17}/>;}
+function Card({role,lang,closed,onClick}:{role:Role;lang:Lang;closed:boolean;onClick?:()=>void}) {
+  const text=(key:keyof Role)=>{const x=role[key];return typeof x==='object'&&x&&'ar'in x?(x as Record<Lang,string>)[lang]:'';};
+  return <button type="button" onClick={onClick} className={`m-card ${closed?'m-card-back':'m-card-face'} ${role.team}`} style={{'--role-color':role.color} as React.CSSProperties} aria-label={closed?(lang==='ar'?'اكشف بطاقتك':'Reveal card'):text('name')}>
+    <span className="m-card-inner"><span className="m-card-corners">{closed?'♠':iconFor(role)}</span>
+      {closed?<><span className="m-card-back-art"><span>♠</span><b>MAFIA</b><i>✦ · ♣ · ✦</i></span><span className="m-card-caption"><Eye size={14}/>{lang==='ar'?'اضغط لكشف بطاقتك':'Tap to reveal your card'}</span></>:<>
+        {role.art?<img className="m-role-art" src={role.art} alt=""/>:<span className="m-role-art m-role-placeholder" aria-hidden="true">{iconFor(role)}<i>✦</i></span>}
+        <span className="m-team-label">{teams[role.team][lang]}</span><b className="m-role-name">{text('name')}</b><span className="m-role-description">{text('description')}</span>
+        <span className="m-card-ability"><strong>{lang==='ar'?'القدرة':'Ability'}</strong>{text('ability')}</span>
+      </>}<span className="m-card-bottom">✦ &nbsp; MAFIA CARDS &nbsp; ✦</span>
+    </span>
+  </button>;
 }
 
-function shuffle<T,>(items: T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
-export default function MafiaCards() {
-  const [players, setPlayers] = useState<Player[]>([
-    { id: 1, name: 'اللاعب ١' }, { id: 2, name: 'اللاعب ٢' }, { id: 3, name: 'اللاعب ٣' },
-    { id: 4, name: 'اللاعب ٤' }, { id: 5, name: 'اللاعب ٥' }, { id: 6, name: 'اللاعب ٦' },
-  ]);
-  const [newName, setNewName] = useState('');
-  const [dealt, setDealt] = useState<{ player: Player; role: Role }[] | null>(null);
-  const [current, setCurrent] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const [finished, setFinished] = useState(false);
-
-  const counts = useMemo<Record<Role, number>>(() => {
-    if (!players.length) return { mafia: 0, doctor: 0, detective: 0, citizen: 0 };
-    return makeRoles(players.length).reduce<Record<Role, number>>((acc, role) => {
-      acc[role] += 1;
-      return acc;
-    }, { mafia: 0, doctor: 0, detective: 0, citizen: 0 });
-  }, [players.length]);
-
-  function addPlayer(event: FormEvent) {
-    event.preventDefault();
-    const name = newName.trim();
-    if (!name || players.length >= 20) return;
-    setPlayers((list) => [...list, { id: Date.now(), name }]);
-    setNewName('');
-  }
-
-  function startDealing() {
-    const roles = shuffle(makeRoles(players.length));
-    setDealt(shuffle(players).map((player, index) => ({ player, role: roles[index] })));
-    setCurrent(0);
-    setRevealed(false);
-    setFinished(false);
-  }
-
-  function nextPlayer() {
-    setRevealed(false);
-    if (current + 1 >= (dealt?.length ?? 0)) setFinished(true);
-    else setCurrent((n) => n + 1);
-  }
-
-  function reset() {
-    setDealt(null);
-    setCurrent(0);
-    setRevealed(false);
-    setFinished(false);
-  }
-
-  return (
-    <div className="mafia-app" dir="rtl">
-      <header className="mafia-topbar">
-        <a className="mafia-brand" href={window.location.pathname === '/mafia-card' ? '/mafia-card' : '/'} aria-label="مافيا كارد - الرئيسية">
-          <span className="mafia-brand-mark">♠</span><span>مافيا <b>كارد</b></span>
-        </a>
-        <span className="mafia-top-note"><span className="mafia-live-dot" /> لعبة جماعية · على جهاز واحد</span>
-      </header>
-
-      <main className="mafia-main">
-        {!dealt ? (
-          <>
-            <section className="mafia-hero">
-              <div className="mafia-eyebrow"><Sparkles size={15} /> جهّزوا اللعبة</div>
-              <h1>كل سرّ يبدأ<br /><span>بكرت.</span></h1>
-              <p>أضفوا أسماء اللاعبين، اخلطوا الأدوار، ومرّروا الجهاز ليكتشف كل لاعب بطاقته بسرّية.</p>
-              <div className="mafia-hero-suits" aria-hidden="true"><span>♠</span><span>♦</span><span>♣</span></div>
-            </section>
-
-            <section className="mafia-setup">
-              <div className="mafia-section-heading">
-                <div><span className="mafia-step">١</span><div><h2>اللاعبون</h2><p>من ٤ إلى ٢٠ لاعبًا</p></div></div>
-                <span className="mafia-player-count"><Users size={15} /> {players.length} لاعبين</span>
-              </div>
-              <form className="mafia-add-form" onSubmit={addPlayer}>
-                <input value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={24} placeholder="اكتب اسم اللاعب..." aria-label="اسم لاعب جديد" />
-                <button type="submit" disabled={!newName.trim() || players.length >= 20}><Plus size={18} /> إضافة</button>
-              </form>
-              <div className="mafia-player-list">
-                {players.map((player, index) => (
-                  <div className="mafia-player-row" key={player.id}>
-                    <span className="mafia-player-index">{String(index + 1).padStart(2, '0')}</span>
-                    <span className="mafia-avatar">{player.name.trim().charAt(0) || '؟'}</span>
-                    <span className="mafia-player-name">{player.name}</span>
-                    <button className="mafia-remove" type="button" onClick={() => setPlayers((list) => list.filter((item) => item.id !== player.id))} aria-label={`حذف ${player.name}`}><Trash2 size={16} /></button>
-                  </div>
-                ))}
-                {!players.length && <div className="mafia-empty">أضفوا أربعة لاعبين على الأقل للبدء.</div>}
-              </div>
-            </section>
-
-            <section className="mafia-roles">
-              <div className="mafia-section-heading mafia-role-heading">
-                <div><span className="mafia-step">٢</span><div><h2>توزيع الأدوار</h2><p>تتوزع تلقائيًا حسب عدد اللاعبين</p></div></div>
-                <Shuffle size={18} />
-              </div>
-              <div className="mafia-role-summary">
-                {(Object.keys(roleInfo) as Role[]).filter((role) => counts[role] > 0).map((role) => (
-                  <div className={`mafia-role-chip role-${role}`} key={role}>
-                    <span>{roleInfo[role].symbol}</span><b>{roleInfo[role].name}</b><em>×{counts[role]}</em>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <button className="mafia-start" type="button" onClick={startDealing} disabled={players.length < 4}>
-              <Shuffle size={18} /> اخلطوا ووزّعوا البطاقات <ArrowLeft size={18} />
-            </button>
-            {players.length < 4 && <p className="mafia-min-note">تحتاج اللعبة إلى ٤ لاعبين على الأقل.</p>}
-            <p className="mafia-privacy-note"><EyeOff size={14} /> كل لاعب يشاهد بطاقته وحده ثم يمرّر الجهاز.</p>
-          </>
-        ) : finished ? (
-          <section className="mafia-finished">
-            <div className="mafia-finished-icon"><Check size={34} /></div>
-            <div className="mafia-eyebrow">اكتمل التوزيع</div>
-            <h1>كل واحد عرف<br /><span>سرّه.</span></h1>
-            <p>البطاقات وُزّعت على {dealt.length} لاعبين. حان وقت بدء اللعبة!</p>
-            <button className="mafia-start" type="button" onClick={reset}><RotateCcw size={18} /> لعبة جديدة</button>
-          </section>
-        ) : (
-          <section className="mafia-deal-screen">
-            <button className="mafia-back" type="button" onClick={reset}><ArrowLeft size={17} /> العودة للإعداد</button>
-            <div className="mafia-deal-progress"><span>توزيع البطاقات</span><span>{current + 1} <i>/</i> {dealt.length}</span></div>
-            <div className="mafia-progress-track"><span style={{ width: `${((current + 1) / dealt.length) * 100}%` }} /></div>
-            <p className="mafia-pass-title">مرّر الجهاز إلى</p>
-            <h1 className="mafia-current-player">{dealt[current].player.name}</h1>
-            <p className="mafia-pass-subtitle">تأكّد أن لا أحد ينظر، ثم اكشف بطاقتك.</p>
-            <button className={`mafia-card ${revealed ? `is-revealed role-${dealt[current].role}` : ''}`} type="button" onClick={() => setRevealed((value) => !value)} aria-label={revealed ? 'إخفاء البطاقة' : 'كشف البطاقة'}>
-              {revealed ? (
-                <span className="mafia-card-face"><span className="mafia-card-corner">{roleInfo[dealt[current].role].symbol}</span><span className="mafia-card-symbol">{roleInfo[dealt[current].role].symbol}</span><b>{roleInfo[dealt[current].role].name}</b><small>{roleInfo[dealt[current].role].hint}</small><span className="mafia-card-corner bottom">{roleInfo[dealt[current].role].symbol}</span></span>
-              ) : (
-                <span className="mafia-card-back"><span className="mafia-card-emblem">♠</span><b>مافيا</b><small><Eye size={14} /> اضغط لكشف بطاقتك</small></span>
-              )}
-            </button>
-            {revealed ? <button className="mafia-next" type="button" onClick={nextPlayer}>{current + 1 === dealt.length ? 'إنهاء التوزيع' : 'أخفي البطاقة ومرّر الجهاز'} <ArrowLeft size={17} /></button> : <p className="mafia-keep-secret"><EyeOff size={14} /> تذكّر دورك ولا تُرِ بطاقتك لأحد</p>}
-          </section>
-        )}
-      </main>
-      <footer className="mafia-footer"><span>مافيا كارد</span><span>ليلتكم مليئة بالأسرار <b>✦</b></span></footer>
-    </div>
-  );
+export default function MafiaCards(){
+  const [data,setData]=useState<Data>(readInitial);const [page,setPage]=useState<Page>('home');const [config,setConfig]=useState<Config>(()=>defaultConfig());const [view,setView]=useState<'all'|Team|'custom'>('all');const [edit,setEdit]=useState<Role|null>(null);const [selected,setSelected]=useState<Role|null>(null);const [revealed,setRevealed]=useState(false);const [templateName,setTemplateName]=useState('');const [votes,setVotes]=useState<number|'skip'|null>(null);const [winner,setWinner]=useState('');const [summary,setSummary]=useState('');const [results,setResults]=useState(false);const [message,setMessage]=useState('');const [intro,setIntro]=useState(true);const fileRef=useRef<HTMLInputElement>(null);const importRef=useRef<HTMLInputElement>(null);const lang=data.lang;const t=ui[lang];const dir=lang==='ar'?'rtl':'ltr';
+  useEffect(()=>{try{localStorage.setItem(storageKey,JSON.stringify(data));}catch{setMessage(lang==='ar'?'مساحة التخزين ممتلئة؛ احذف صورة أو صدّر نسخة احتياطية.':'Storage is full; remove an image or export a backup.');}},[data]);
+  useEffect(()=>{if(data.active)setPage(data.active.index>=data.active.roles.length?'game':'reveal');},[]);
+  useEffect(()=>{const id=window.setTimeout(()=>setIntro(false),1400);return()=>clearTimeout(id);},[]);
+  useEffect(()=>{if(!message)return;const id=window.setTimeout(()=>setMessage(''),3500);return()=>clearTimeout(id);},[message]);
+  useEffect(()=>{if(!data.active&&page==='game')setPage('home');},[data.active,page]);
+  const tr=(x:{ar:string;en:string})=>x[lang];const setActive=(active:Session|null)=>setData(d=>({...d,active}));
+  const saveRole=(event:FormEvent)=>{event.preventDefault();if(!edit)return;const duplicates=data.roles.some(r=>r.id!==edit.id&&(r.name.ar.trim()===edit.name.ar.trim()||r.name.en.trim().toLocaleLowerCase()===edit.name.en.trim().toLocaleLowerCase()));if(duplicates){setMessage(t.duplicate);return;}if(Object.values(edit.name).some(x=>!x.trim())||Object.values(edit.description).some(x=>!x.trim())||Object.values(edit.ability).some(x=>!x.trim())||Object.values(edit.instructions).some(x=>!x.trim())||Object.values(edit.win).some(x=>!x.trim()))return;setData(d=>({...d,roles:d.roles.some(r=>r.id===edit.id)?d.roles.map(r=>r.id===edit.id?edit:r):[...d.roles,edit]}));setPage('collection');setEdit(null);};
+  const changeText=(key:'name'|'description'|'ability'|'instructions'|'win'|'notes',locale:Lang,value:string)=>setEdit(r=>r?({...r,[key]:{...r[key], [locale]:value}}):r);
+  const uploadImage=(event:ChangeEvent<HTMLInputElement>)=>{const file=event.target.files?.[0];if(!file||!edit)return;if(file.size>3*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){setMessage(t.importError);event.target.value='';return;}const reader=new FileReader();reader.onload=()=>setEdit(r=>r?({...r,art:String(reader.result)}):r);reader.readAsDataURL(file);};
+  const startGame=()=>{try{const active=deal(config,data.roles);setData(d=>({...d,active}));setPage('reveal');setRevealed(false);}catch{setMessage(t.incomplete);}};
+  const endGame=()=>{if(!data.active)return;const done={...data.active,ended:true,summary:summary||winner};setData(d=>({...d,history:[done,...d.history].slice(0,300),active:null}));setResults(false);setPage('ended');};
+  const leave=(index:number|'skip')=>{const s=data.active;if(!s)return;const alive=[...s.alive];if(index!=='skip')alive[index]=false;setActive({...s,alive,phase:'day'});setVotes(null);};
+  const importData=(event:ChangeEvent<HTMLInputElement>)=>{const f=event.target.files?.[0];if(!f)return;if(f.size>15*1024*1024){setMessage(t.importError);return;}const reader=new FileReader();reader.onload=()=>{try{const next=parseData(String(reader.result));setData(next);setPage('home');setMessage(lang==='ar'?'تم استيراد النسخة الاحتياطية.':'Backup imported.');}catch{setMessage(t.importError);}};reader.readAsText(f);event.target.value='';};
+  const download=(name:string,body:string,type:string)=>{const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  const exportData=()=>download('mafia-cards-backup.json',JSON.stringify(data),'application/json');
+  const sound=(frequency=440)=>{if(!data.sound)return;try{const C=window.AudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.frequency.value=frequency;g.gain.setValueAtTime(data.volume*.07,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.11);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.12);o.onended=()=>c.close();}catch{}};
+  const go=(p:Page)=>{setPage(p);setSelected(null);setEdit(p==='editor'?blankRole():null);if(p==='setup'&&config.names.length===0)setConfig(defaultConfig());};
+  const renderLibrary=()=> <><div className="m-sectiontop"><div><span className="m-kicker">{t.collection}</span><h1>{lang==='ar'?'وجوهٌ لكل سر':'A face for every secret'}</h1></div><div className="m-section-actions"><button className="m-outline" onClick={()=>{if(window.confirm(t.confirmDelete))setData(d=>({...d,roles:[...structuredClone(originals),...d.roles.filter(r=>!originals.some(o=>o.id===r.id))]}));}}><RotateCcw size={15}/>{t.reset}</button><button className="m-gold-btn" onClick={()=>{setEdit(blankRole());setPage('editor');}}><Plus size={16}/>{t.create}</button></div></div><nav className="m-tabs">{(['all','mafia','town','neutral','custom'] as const).map(k=><button key={k} className={view===k?'active':''} onClick={()=>setView(k)}>{k==='all'?t.all:k==='custom'?t.custom:tr(teams[k])}</button>)}</nav><div className="m-library-grid">{data.roles.filter(r=>view==='all'||(view==='custom'?!originals.some(o=>o.id===r.id):r.team===view)).map(r=><button className="m-role-tile" key={r.id} onClick={()=>setSelected(r)} style={{'--role-color':r.color} as React.CSSProperties}><span className="m-tile-art">{r.art?<img src={r.art} alt=""/>:iconFor(r)}</span><span><small>{tr(teams[r.team])}{!r.enabled?' · '+t.disabled:''}</small><b>{tr(r.name)}</b></span><ArrowLeft size={16}/></button>)}</div>{!data.roles.filter(r=>view==='all'||(view==='custom'?!originals.some(o=>o.id===r.id):r.team===view)).length&&<p className="m-empty">{t.noCards}</p>}</>;
+  const renderSetup=()=> <><button className="m-back" onClick={()=>go('home')}><ArrowRight size={16}/>{t.newGame}</button><div className="m-sectiontop"><div><span className="m-kicker">01 · {t.players}</span><h1>{t.motto}</h1><p>{t.playersHint}</p></div><span className="m-count"><Users size={16}/>{config.names.length} {t.count}</span></div><div className="m-name-grid">{config.names.map((name,i)=><div key={i} className="m-name-field"><span>{String(i+1).padStart(2,'0')}</span><input aria-label={`${t.player} ${i+1}`} value={name} maxLength={40} placeholder={`${t.player} ${i+1}`} onChange={e=>setConfig(c=>({...c,names:c.names.map((v,j)=>i===j?e.target.value:v)}))}/><button aria-label={t.remove} onClick={()=>setConfig(c=>({...c,names:c.names.filter((_,j)=>j!==i)}))}><X size={15}/></button></div>)}</div><button className="m-add-inline" disabled={config.names.length>=30} onClick={()=>setConfig(c=>({...c,names:[...c.names,'']}))}><Plus size={16}/>{t.add}</button><div className="m-sectiontop m-role-setup-head"><div><span className="m-kicker">02 · {t.distribution}</span><h2>{t.distributionHint}</h2></div><span className={`m-count ${Object.values(config.counts).reduce((a,b)=>a+b,0)===config.names.length?'ok':''}`}>{Object.values(config.counts).reduce((a,b)=>a+b,0)} / {config.names.length}</span></div><div className="m-config-list">{data.roles.filter(r=>r.enabled).map(r=><div className="m-config-role" key={r.id} style={{'--role-color':r.color} as React.CSSProperties}><span className="m-config-icon">{iconFor(r)}</span><span className="m-config-name">{tr(r.name)}<small>{tr(teams[r.team])}</small></span><button onClick={()=>setConfig(c=>({...c,counts:{...c.counts,[r.id]:Math.max(0,(c.counts[r.id]||0)-1)}}))} aria-label="Decrease">−</button><strong>{config.counts[r.id]||0}</strong><button onClick={()=>setConfig(c=>({...c,counts:{...c.counts,[r.id]:(c.counts[r.id]||0)+1}}))} aria-label="Increase">+</button></div>)}</div><div className="m-setup-actions"><form onSubmit={e=>{e.preventDefault();if(!templateName.trim())return;setData(d=>({...d,templates:[{id:crypto.randomUUID(),name:templateName.trim(),config:structuredClone(config)},...d.templates]}));setTemplateName('');setMessage(lang==='ar'?'حُفظ الإعداد.':'Setup saved.');}} className="m-template-save"><input value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder={t.templateName}/><button disabled={!templateName.trim()||!validate(config,data.roles)}><Save size={16}/>{t.saveTemplate}</button></form><button className="m-primary" disabled={!validate(config,data.roles)} onClick={startGame}><Shuffle size={17}/>{t.start}<ArrowLeft size={16}/></button>{!validate(config,data.roles)&&<p className="m-inline-error">{t.incomplete}</p>}</div></>;
+  const startRoundDay=()=>{if(data.active)setActive({...data.active,phase:'day'});};
+  const renderGame=()=>{const s=data.active!;if(!s)return null;const alive=s.config.names.map((name,i)=>({name,i,alive:s.alive[i]})).filter(p=>p.alive);return <><div className="m-sectiontop"><div><span className="m-kicker">{t.round} {s.round} · {tr(s.phase==='night'?{ar:'الليل',en:'Night'}:{ar:'النهار',en:'Day'})}</span><h1>{tr(s.phase==='night'?{ar:'اجتمع الظل',en:'The shadows gather'}:{ar:'المجلس مفتوح',en:'The council is open'})}</h1></div><span className="m-phase-icon">{s.phase==='night'?<Moon/>:<Sun/>}</span></div><p className="m-game-guidance">{tr(s.phase==='night'?{ar:'بالتناوب: المافيا تختار هدفًا، الطبيب يحمي لاعبًا، المحقق يفحص مشتبهًا، ثم بقية أصحاب القدرات. على المدير تسجيل الأفعال سرًا وإعلان نتيجة الليل فقط.',en:'In turn: Mafia chooses a target, Doctor protects, Detective investigates, then other roles act. The host records actions privately and announces only the night outcome.'}:{ar:'ناقشوا الأدلة ثم صوّتوا سرًا. على المضيف جمع الأصوات وإعلان الخارج فقط؛ لا تُعرض نتيجة التصويت قبل انتهائه.',en:'Discuss evidence, then vote privately. The host collects votes and announces only the eliminated player; keep vote counts hidden until voting ends.'})}</p><p className="m-host-note"><EyeOff size={16}/>{t.hostOnly}</p>{s.phase==='night'?<><label className="m-field"><span>{lang==='ar'?'إعلان الليل':'Night announcement'}</span><textarea value={summary} onChange={e=>setSummary(e.target.value)} placeholder={lang==='ar'?'مثال: لم يخرج أحد هذا الليل.':'Example: No one was eliminated tonight.'}/></label><button className="m-primary" onClick={startRoundDay}>{t.nextDay}<ArrowLeft size={16}/></button></>:<><div className="m-vote-grid">{alive.map(p=><button className="m-voter" key={p.i} onClick={()=>setVotes(p.i)}><span>{p.name.trim().charAt(0)||'?'}</span><b>{p.name}</b><span>{votes===p.i?<Check size={17}/>:null}</span></button>)}<button className={`m-voter ${votes==='skip'?'selected':''}`} onClick={()=>setVotes('skip')}><span>—</span><b>{t.skip}</b>{votes==='skip'?<Check size={17}/>:null}</button></div><div className="m-game-actions"><button className="m-primary" disabled={votes===null} onClick={()=>leave(votes===null?'skip':votes)}>{t.removed}<ArrowLeft size={16}/></button><button className="m-outline" onClick={()=>{if(data.active)setActive({...data.active,phase:'night',round:data.active.round+1});setVotes(null);}}><Moon size={16}/>{lang==='ar'?'الجولة التالية':'Next round'}</button></div></>}<div className="m-player-status"><span>{lang==='ar'?'اللاعبون الأحياء':'Living players'}</span>{alive.map(x=><span key={x.i}>{x.name}</span>)}</div><div className="m-game-actions"><button className="m-outline" onClick={()=>{setWinner('town');setPage('ended');}}>{t.townWon}</button><button className="m-outline" onClick={()=>{setWinner('mafia');setPage('ended');}}>{t.mafiaWon}</button><button className="m-outline" onClick={()=>{setWinner('neutral');setPage('ended');}}>{t.neutralWon}</button></div><button className="m-danger" onClick={()=>{setWinner('');setPage('ended');}}>{t.exit}</button></>;};
+  const renderEditor=()=>edit&&<><button className="m-back" onClick={()=>{setEdit(null);setPage('collection');}}><ArrowRight size={16}/>{t.collection}</button><div className="m-sectiontop"><div><span className="m-kicker">{t.create}</span><h1>{tr(edit.name)||t.create}</h1></div></div><div className="m-editor-preview"><Card role={edit} lang={lang} closed={false}/></div><form className="m-editor" onSubmit={saveRole}><div className="m-edit-grid">{(['ar','en'] as Lang[]).map(l=><div className="m-lang-fields" key={l}><strong>{l==='ar'?t.arabic:t.english}</strong>{(['name','description','ability','instructions','win','notes'] as const).map(k=><label key={k}><span>{{name:l==='ar'?t.nameAr:t.nameEn,description:l==='ar'?t.descAr:t.descEn,ability:l==='ar'?t.abilityAr:t.abilityEn,instructions:l==='ar'?t.instructionsAr:t.instructionsEn,win:l==='ar'?t.winAr:t.winEn,notes:l==='ar'?t.notesAr:t.notesEn}[k]}</span>{k==='description'||k==='instructions'||k==='notes'?<textarea value={edit[k][l]} onChange={e=>changeText(k,l,e.target.value)} maxLength={500}/>:<input value={edit[k][l]} onChange={e=>changeText(k,l,e.target.value)} maxLength={160}/>}</label>)}</div>)}</div><label className="m-field"><span>{t.team}</span><select value={edit.team} onChange={e=>setEdit({...edit,team:e.target.value as Team})}>{(['mafia','town','neutral'] as Team[]).map(team=><option value={team} key={team}>{tr(teams[team])}</option>)}</select></label><label className="m-field"><span>{t.color}</span><input type="color" value={edit.color} onChange={e=>setEdit({...edit,color:e.target.value})}/></label><label className="m-field"><span>{t.art}</span><input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadImage}/><small>PNG · JPEG · WebP · 3 MB</small></label>{edit.art&&<button type="button" className="m-outline" onClick={()=>setEdit({...edit,art:''})}>{t.delete} {t.art}</button>}<button className="m-primary"><Save size={16}/>{t.save}</button></form></>;
+  const renderSettings=()=> <><div className="m-sectiontop"><div><span className="m-kicker">{t.settings}</span><h1>{lang==='ar'?'لكل شيء مفتاح':'Set every detail'}</h1></div><Settings size={23}/></div><div className="m-settings-list"><div className="m-setting"><span><Languages/>{t.language}</span><div><button className={lang==='ar'?'active':''} onClick={()=>setData(d=>({...d,lang:'ar'}))}>{t.arabic}</button><button className={lang==='en'?'active':''} onClick={()=>setData(d=>({...d,lang:'en'}))}>{t.english}</button></div></div><div className="m-setting"><span>{data.sound?<Volume2/>:<VolumeX/>}{t.sound}</span><input type="checkbox" checked={data.sound} onChange={e=>setData(d=>({...d,sound:e.target.checked}))}/></div><label className="m-setting m-range"><span><Volume2/>{t.volume}</span><input type="range" min="0" max="1" step=".05" value={data.volume} onChange={e=>setData(d=>({...d,volume:Number(e.target.value)}))}/></label><div className="m-setting"><span><Sparkles/>{t.animation}</span><input type="checkbox" checked={data.animation} onChange={e=>setData(d=>({...d,animation:e.target.checked}))}/></div><div className="m-setting"><span><Save/>{t.data}</span><div><button onClick={exportData}><Download size={15}/>{t.export}</button><button onClick={()=>importRef.current?.click()}><FileUp size={15}/>{t.import}</button></div></div><button className="m-outline m-reset" onClick={()=>setData(d=>({...d,sound:false,volume:.3,animation:true}))}><RotateCcw size={16}/>{t.resetSettings}</button></div><input ref={importRef} hidden type="file" accept="application/json,.json" onChange={importData}/></>;
+  const renderHome=()=> <><section className="m-hero"><span className="m-kicker"><Sparkles size={15}/>{t.tag}</span><div className="m-hero-seal"><span>♠</span><i>✦</i></div><h1>{t.motto.split(' ').slice(0,-1).join(' ')}<br/><em>{t.motto.split(' ').slice(-1)}</em></h1><p>{lang==='ar'?'اجمعوا الوجوه، وزّعوا الأسرار، ودعوا الليل يختار حكايتكم.':'Gather your cast, deal the secrets, and let the night choose your story.'}</p><button className="m-primary" onClick={()=>go('setup')}><Play size={17}/>{t.newGame}<ArrowLeft size={16}/></button></section><div className="m-home-actions"><button onClick={()=>go('collection')}><span><Shield/></span><b>{t.collection}</b><small>{data.roles.length} {t.roles}</small><ArrowLeft/></button><button onClick={()=>{setEdit(blankRole());setPage('editor');}}><span><Plus/></span><b>{t.create}</b><small>{t.ability}</small><ArrowLeft/></button><button onClick={()=>go('saved')}><span><Save/></span><b>{t.saved}</b><small>{data.templates.length}</small><ArrowLeft/></button><button onClick={()=>go('history')}><span><Clock3/></span><b>{t.history}</b><small>{data.history.length}</small><ArrowLeft/></button></div><button className="m-home-settings" onClick={()=>go('settings')}><Settings size={17}/>{t.settings}<ArrowLeft size={16}/></button></>;
+  return <div className={`mafia-app ${page==='reveal'?'reveal-mode':''} ${data.animation?'':'reduced-animation'}`} dir={dir} lang={lang}><header className="mafia-topbar"><button className="mafia-brand" onClick={()=>go('home')}><span className="mafia-brand-mark">♠</span><span>{t.brand}</span></button><div className="m-top-actions"><span className="mafia-top-note"><span className="mafia-live-dot"/>{lang==='ar'?'لعبة جماعية · جهاز واحد':'Pass the phone'}</span><button aria-label={t.language} onClick={()=>setData(d=>({...d,lang:lang==='ar'?'en':'ar'}))}><Languages size={17}/></button><button aria-label={t.settings} onClick={()=>go('settings')}><Settings size={17}/></button></div></header><main className="mafia-main">
+    {page==='home'&&renderHome()}{page==='setup'&&renderSetup()}{page==='collection'&&renderLibrary()}{page==='editor'&&renderEditor()}{page==='settings'&&renderSettings()}
+    {page==='saved'&&<><div className="m-sectiontop"><div><span className="m-kicker">{t.saved}</span><h1>{t.distribution}</h1></div></div>{data.templates.length?data.templates.map(temp=><article className="m-saved-row" key={temp.id}><div><b>{temp.name}</b><small>{temp.config.names.length} {t.count} · {Object.values(temp.config.counts).reduce((a,b)=>a+b,0)} {t.roles}</small></div><button onClick={()=>{setConfig(structuredClone(temp.config));setPage('setup');}}>{t.load}</button><button aria-label={t.delete} onClick={()=>{if(window.confirm(t.confirmDelete))setData(d=>({...d,templates:d.templates.filter(x=>x.id!==temp.id)}));}}><Trash2 size={16}/></button></article>):<p className="m-empty">{t.noTemplates}</p>}</>}
+    {page==='history'&&<><div className="m-sectiontop"><div><span className="m-kicker">{t.history}</span><h1>{lang==='ar'?'حكايات الطاولة':'Tales from the table'}</h1></div></div>{data.history.length?data.history.map(s=><article className="m-saved-row" key={s.id}><div><b>{new Date(s.date).toLocaleString(lang==='ar'?'ar':'en')}</b><small>{s.config.names.length} {t.count} · {s.summary||t.endTitle}</small></div><button onClick={()=>{setConfig(structuredClone(s.config));setPage('setup');}}>{t.reuse}</button><button onClick={()=>{if(window.confirm(t.confirmDelete))setData(d=>({...d,history:d.history.filter(x=>x.id!==s.id)}));}}><Trash2 size={16}/></button></article>):<p className="m-empty">{t.noHistory}</p>}</>}
+    {page==='reveal'&&data.active&&(()=>{const s=data.active;const i=s.index;const p=s.config.names[i];const r=s.roles[i];return <section className="m-reveal-screen"><span className="m-kicker">{t.pass} · {i+1}/{s.roles.length}</span><h1>{p}</h1><p>{t.vision}</p><Card role={r} lang={lang} closed={!revealed} onClick={()=>{setRevealed(x=>!x);if(!revealed)sound(320);}}/><div className="m-reveal-controls">{revealed?<><span className="m-host-note"><EyeOff size={16}/>{t.keep}</span><button className="m-primary" onClick={()=>{sound(520);setRevealed(false);if(i+1===s.roles.length){setActive({...s,index:s.roles.length});setPage('game');}else setActive({...s,index:i+1});}}><Check size={17}/>{i+1===s.roles.length?t.continue:t.handoff}<ArrowLeft size={16}/></button></>:<button className="m-primary" onClick={()=>{setRevealed(true);sound(440);}}><Eye size={17}/>{t.ready}</button>}</div></section>})()}
+    {page==='game'&&data.active&&renderGame()}
+    {page==='ended'&&<section className="m-end-screen"><span className="m-phase-icon"><Check/></span><span className="m-kicker">{t.endTitle}</span><h1>{winner==='town'?t.townWon:winner==='mafia'?t.mafiaWon:winner==='neutral'?t.neutralWon:t.endTitle}</h1><label className="m-field"><span>{t.endSummary}</span><textarea value={summary} onChange={e=>setSummary(e.target.value)}/></label><button className="m-primary" onClick={endGame}><Save size={16}/>{t.saveEnd}</button><button className="m-outline" onClick={()=>setResults(x=>!x)}>{results?<EyeOff size={16}/>:<Eye size={16}/>} {results?t.hideResults:t.showResults}</button>{results?<div className="m-results">{data.active?.config.names.map((n,i)=><div key={i}><span>{n}</span><b style={{color:data.active!.roles[i].color}}>{tr(data.active!.roles[i].name)}</b></div>)}</div>:<p className="m-host-note">{t.noReveal}</p>}</section>}
+    {selected&&<div className="m-overlay" onClick={()=>setSelected(null)}><div className="m-modal" onClick={e=>e.stopPropagation()}><button className="m-modal-close" onClick={()=>setSelected(null)}><X/></button><Card role={selected} lang={lang} closed={false}/><div className="m-role-details">{(['instructions','win','notes'] as const).map(key=><section key={key}><b>{t[key]}</b><p>{tr(selected[key])||'—'}</p></section>)}</div><div className="m-modal-actions">{originals.some(r=>r.id===selected.id)?<button className="m-outline" onClick={()=>{setData(d=>({...d,roles:d.roles.map(r=>r.id===selected.id?structuredClone(originals.find(o=>o.id===r.id)!):r)}));setSelected(structuredClone(originals.find(o=>o.id===selected.id)!));}}><RotateCcw size={15}/>{lang==='ar'?'استعادة الدور الافتراضي':'Restore default role'}</button>:<button className="m-outline" onClick={()=>{setEdit(selected);setSelected(null);setPage('editor');}}>{t.edit}</button>}<button className="m-outline" onClick={()=>{const next={...selected,enabled:!selected.enabled};setData(d=>({...d,roles:d.roles.map(r=>r.id===selected.id?next:r)}));setSelected(next);}}>{selected.enabled?t.turnOff:t.turnOn}</button>{!originals.some(r=>r.id===selected.id)&&<button className="m-danger" onClick={()=>{if(window.confirm(t.confirmDelete))setData(d=>({...d,roles:d.roles.filter(r=>r.id!==selected.id)}));setSelected(null);}}>{t.delete}</button>}</div></div></div>}
+    {message&&<div className="m-toast" role="status">{message}</div>}</main><footer className="mafia-footer"><span>{t.brand}</span><span>{t.footer} <b>✦</b></span></footer>{intro&&<div className={`m-intro ${data.animation?'':'no-animation'}`}><div>♠</div><b>{t.brand}</b></div>}</div>;
 }
