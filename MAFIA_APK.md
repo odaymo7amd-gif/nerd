@@ -1,6 +1,14 @@
 # بناء APK لمافيا كارد
 
-تُبنى اللعبة كواجهة مستقلة داخل APK باسم **مافيا كارد**، بمعرّف تطبيق `com.nerd.mafiacard`. إعداد Android منفصل عن تطبيق NERD، وتعمل اللعبة من ملفات محلية داخل التطبيق.
+تُبنى اللعبة كواجهة مستقلة داخل APK باسم **مافيا كارد**، بمعرّف تطبيق `com.nerd.mafiacard`. اللعبة ثنائية اللغة (العربية افتراضيًا والإنجليزية)، وتعمل من ملفات محلية داخل التطبيق. تضم مكتبة من 16 دورًا برسوم محلية، وتوزيعًا خاصًا لكل لاعب، وإعداد الجلسات، ومراحل ليلية ونهارية بإرشاد للمضيف، وسجل نتائج، وأدوارًا مخصصة، ونسخًا احتياطية.
+
+## تنزيل Android
+
+أحدث APK منشور متاح من صفحة الإصدار:
+
+<https://github.com/odaymo7amd-gif/nerd/releases/latest/download/app-debug.apk>
+
+افتح الرابط على الهاتف، نزّل الملف، ثم افتحه واضغط **تثبيت**. قد يطلب Android السماح بالتثبيت من المتصفح أو مدير الملفات؛ اسمح لهذا المصدر لإتمام التثبيت.
 
 ## المتطلبات
 
@@ -28,4 +36,4 @@ mafia-android/app/build/outputs/apk/debug/app-debug.apk
 
 ## البناء من GitHub
 
-يوجد سير عمل GitHub Actions في `.github/workflows/mafia-apk.yml`. شغّله من تبويب **Actions → Build Mafia Card APK → Run workflow**؛ بعد نجاح المهمة نزّل artifact باسم `mafia-card-debug-apk`، وستجد داخله `app-debug.apk`.
+يوجد سير عمل GitHub Actions في `.github/workflows/mafia-apk.yml`. ينشر سير العمل APK إلى إصدار GitHub تلقائيًا، ويضيف أيضًا artifact مؤقتًا باسم `mafia-card-debug-apk` للتنزيل من Actions.
