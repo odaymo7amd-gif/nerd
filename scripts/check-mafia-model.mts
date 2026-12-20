@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {deal,defaultConfig,initial,parseData,validate} from '../src/mafia/model.ts';
+import {deal,defaultConfig,initial,parseData,tallyBallots,validate} from '../src/mafia/model.ts';
 import {originals} from '../src/mafia/library.ts';
 
 const config=defaultConfig();
@@ -28,4 +28,11 @@ assert.equal(parseData(JSON.stringify(snapshot)).roles.length,originals.length,'
 assert.throws(()=>parseData('{broken'),undefined,'invalid JSON is rejected');
 const bad={...snapshot,lang:'fr'};
 assert.throws(()=>parseData(JSON.stringify(bad)),undefined,'unsupported languages are rejected');
-console.log('Mafia model checks passed: setup validation, exact role counts, independent cards, backup validation, and 500 shuffle rounds.');
+const tied=tallyBallots([0,1,0,1,'skip']);
+assert.deepEqual(tied.leaders,[0,1],'ties remain unresolved for host review');
+assert.equal(tied.counts.get('skip'),1,'abstentions are counted privately');
+assert.deepEqual(tallyBallots([2,2,'skip']).leaders,[2],'one unique elimination leader is detected');
+const inProgress=deal(config,originals);inProgress.phase='day';inProgress.ballots=[0,'skip'];inProgress.voteIndex=2;
+const resumed=parseData(JSON.stringify({...snapshot,active:inProgress}));
+assert.equal(resumed.active?.voteIndex,2,'private ballot progress survives closing and reopening');
+console.log('Mafia checks passed: setup, exact roles, 500 shuffles, backup validation, resumable private ballots, ties, and abstentions.');
